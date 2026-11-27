@@ -7,13 +7,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
-const lessonFiles = fs.readdirSync(path.join(root, 'lessons')).filter((f) => f.endsWith('.js'));
+const lessonFiles = fs.readdirSync(path.join(root, 'draw/lessons')).filter((f) => f.endsWith('.js'));
 
 // Load core.js and every lesson into a pretend browser window.
 const sandbox = { console };
 sandbox.window = sandbox;
 vm.createContext(sandbox);
-for (const file of ['js/core.js', ...lessonFiles.map((f) => 'lessons/' + f)]) {
+for (const file of ['draw/js/core.js', ...lessonFiles.map((f) => 'draw/lessons/' + f)]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), sandbox, { filename: file });
 }
 const DA = sandbox.DrawApp;
@@ -25,11 +25,11 @@ test('every lesson file registers one lesson', () => {
 });
 
 test('index.html and the preview page load every lesson file', () => {
-  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  const preview = fs.readFileSync(path.join(root, 'tools/preview.html'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'draw/index.html'), 'utf8');
+  const preview = fs.readFileSync(path.join(root, 'draw/tools/preview.html'), 'utf8');
   for (const f of lessonFiles) {
-    assert.ok(html.includes(`src="lessons/${f}"`), `${f} is missing from index.html`);
-    assert.ok(preview.includes(`src="../lessons/${f}"`), `${f} is missing from tools/preview.html`);
+    assert.ok(html.includes(`src="lessons/${f}"`), `${f} is missing from draw/index.html`);
+    assert.ok(preview.includes(`src="../lessons/${f}"`), `${f} is missing from draw/tools/preview.html`);
   }
 });
 
@@ -71,4 +71,16 @@ test('saving a stroke thins it without moving it', () => {
 test('a single tap is saved as a dot', () => {
   const dot = DA.packStroke({ c: '#000', w: 6, f: 0, p: [12.34, 56.78] });
   assert.deepStrictEqual(Array.from(dot.p), [12.3, 56.8]);
+});
+
+test('the home page and the drawing app agree on how they talk to each other', () => {
+  const shell = fs.readFileSync(path.join(root, 'color/color.js'), 'utf8');
+  const core = fs.readFileSync(path.join(root, 'draw/js/core.js'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'draw/js/app.js'), 'utf8');
+  // Same storage names on both sides, or kids lose their stars and "Color it" stops working.
+  for (const name of ["'dc_kid'", "'tcb_muted'"]) {
+    assert.ok(shell.includes(name) && core.includes(name), `${name} must be used by both pages`);
+  }
+  assert.ok(shell.includes("'lets-draw-v1:'") && core.includes("'lets-draw-v1'"), 'drawing data key');
+  assert.ok(shell.includes("'dc_pending_page'") && app.includes("'dc_pending_page'"), 'hand-off key');
 });

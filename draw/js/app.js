@@ -10,6 +10,15 @@
   var TRACED = 0.72;   // share of a step's guide that counts as "you traced it"
   var REACH = 20;      // how close (in lesson units) a line must come to the guide
 
+  // Nobody chosen yet? The home page asks who is playing.
+  if (!DA.kid) { window.location.replace('../index.html'); return; }
+  if (DA.kid.name) {
+    $('kid-pill').textContent = (DA.kid.icon ? DA.kid.icon + ' ' : '') + DA.kid.name;
+    if (DA.kid.grad) $('kid-pill').style.background = DA.kid.grad;
+    $('kid-pill').hidden = false;
+    $('btn-erase').textContent = 'Hold to erase ' + DA.kid.name + "'s stars and drawings";
+  }
+
   var ink = new DA.Ink($('stage'), $('ink-fill'), $('ink-line'));
   var guide = new DA.StepView($('guide-svg'), 'trace');
   var ref = new DA.StepView($('ref-svg'), 'picture');
@@ -263,16 +272,35 @@
     var lesson = session.lesson, level = session.level;
     var strokes = ink.strokes.slice();
     DA.store.finish(lesson.id, level);
-    DA.store.addDrawing(lesson.id, level, strokes);
+    var saved = DA.store.addDrawing(lesson.id, level, strokes);
     session = null;
-    openScene(lesson, strokes, level, 'home');
+    openScene(lesson, strokes, level, 'home', saved.id);
     DA.sound.fanfare();
     DA.voice.say(lesson.done || 'You did it!');
   }
 
-  function openScene(lesson, strokes, level, from) {
+  /**
+   * Send a drawing to the coloring book. Its pencil lines become a page in
+   * My Pictures there, and the coloring book opens on it.
+   */
+  function colorIt(lesson, strokes, drawingId) {
+    DA.sound.pop();
+    var name = (DA.kid.name ? DA.kid.name + "'s " : 'My ') + lesson.title;
+    try {
+      sessionStorage.setItem('dc_pending_page', JSON.stringify({
+        key: 'custom_draw_' + drawingId,
+        name: name,
+        dataURL: DA.coloringPage(strokes),
+      }));
+    } catch (e) { return; } // no room to hand it over: stay here
+    DA.voice.hush();
+    window.location.href = '../index.html#color';
+  }
+
+  function openScene(lesson, strokes, level, from, drawingId) {
     aliveFrom = from;
     show('alive');
+    $('btn-alive-color').onclick = function () { colorIt(lesson, strokes, drawingId); };
     starRow($('alive-stars'), level, null);
     $('btn-again').hidden = from !== 'home';
     $('btn-again').onclick = function () {
@@ -394,7 +422,12 @@
     var item = viewing, lesson = item && DA.getLesson(item.lesson);
     if (!lesson) return;
     closeViewer();
-    openScene(lesson, item.strokes, item.level, 'gallery');
+    openScene(lesson, item.strokes, item.level, 'gallery', item.id);
+  });
+  $('btn-view-color').addEventListener('click', function () {
+    var item = viewing;
+    if (!item) return;
+    colorIt(DA.getLesson(item.lesson) || { title: 'Drawing' }, item.strokes, item.id);
   });
   holdButton($('btn-view-delete'), 900, function () {
     if (!viewing) return;
@@ -434,7 +467,7 @@
   // service worker to keep. Nothing to maintain when lessons are added.
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').then(function () {
+      navigator.serviceWorker.register('../sw.js').then(function () {
         return navigator.serviceWorker.ready;
       }).then(function (reg) {
         var files = performance.getEntriesByType('resource')

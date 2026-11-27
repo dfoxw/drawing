@@ -967,3 +967,22 @@ body.is-fullscreen .canvas-viewport {
   .swatch-btn { width: 40px; height: 36px; }
   .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 12px; }
 }
+
+/* =========================================================
+   HOME ("DRAW OR COLOR?") - added when Draw and Color became one app
+   ========================================================= */
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  width: 100%;
+  max-width: 760px;
+}
+.hub-card { padding: 34px 18px 28px; }
+.hub-card .profile-avatar { width: 132px; height: 132px; font-size: 68px; }
+.hub-card .profile-name { font-size: clamp(30px, 6vw, 44px); }
+.hub-draw { background: linear-gradient(145deg, #fbbf24, #ea580c); }
+.hub-color { background: linear-gradient(145deg, #a78bfa, #7c3aed); }
+@media (max-width: 520px) {
+  .hub-grid { grid-template-columns: 1fr; }
+}

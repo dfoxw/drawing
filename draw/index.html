@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <title>Let's Draw!</title>
+  <title>Let's Draw! - Draw &amp; Color</title>
   <meta name="description" content="Step-by-step drawing lessons for small children.">
   <meta name="theme-color" content="#ffcf4a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Let's Draw">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="Draw &amp; Color">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../icons/icon-180.png">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -30,6 +30,8 @@
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+  <symbol id="i-crayon" viewBox="0 0 24 24"><path d="M4.5 19.5 6 14 15.5 4.5l4 4L10 18l-5.5 1.5zM13 7l4 4M6 14l4 4"/></symbol>
+  <symbol id="i-door" viewBox="0 0 24 24"><path d="M10 6 4 12l6 6M4.5 12H16M14 4.5h5.5v15H14"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1-4.5-4.3 6.1-.8z"/></symbol>
 </svg>
 
@@ -38,9 +40,15 @@
   <!-- HOME: pick something to draw -->
   <section id="home" class="screen">
     <header class="bar">
-      <button id="btn-grownups" class="btn btn-small btn-quiet" aria-label="For grown-ups"><svg><use href="#i-gear"/></svg></button>
+      <div class="bar-side">
+        <a id="btn-hub" class="btn btn-quiet" href="../index.html#hub" aria-label="Back to Draw or Color"><svg><use href="#i-door"/></svg></a>
+        <span id="kid-pill" class="kid-pill" hidden></span>
+      </div>
       <h1>Let's Draw!</h1>
-      <button id="btn-gallery" class="btn btn-purple" aria-label="My drawings"><svg><use href="#i-pictures"/></svg></button>
+      <div class="bar-side bar-end">
+        <button id="btn-grownups" class="btn btn-small btn-quiet" aria-label="For grown-ups"><svg><use href="#i-gear"/></svg></button>
+        <button id="btn-gallery" class="btn btn-purple" aria-label="My drawings"><svg><use href="#i-pictures"/></svg></button>
+      </div>
     </header>
     <div id="lesson-list" class="cards"></div>
   </section>
@@ -79,7 +87,10 @@
     <div class="alive-ui">
       <button id="btn-alive-home" class="btn btn-quiet" aria-label="Back"><svg><use href="#i-home"/></svg></button>
       <div id="alive-stars" class="stars stars-big" aria-hidden="true"></div>
-      <button id="btn-again" class="btn btn-green" aria-label="Draw it again"><svg><use href="#i-replay"/></svg></button>
+      <div class="alive-buttons">
+        <button id="btn-alive-color" class="btn btn-rainbow" aria-label="Color it in the coloring book"><svg><use href="#i-crayon"/></svg></button>
+        <button id="btn-again" class="btn btn-green" aria-label="Draw it again"><svg><use href="#i-replay"/></svg></button>
+      </div>
     </div>
   </section>
 
@@ -102,6 +113,7 @@
         <button id="btn-view-close" class="btn btn-quiet" aria-label="Close"><svg><use href="#i-close"/></svg></button>
         <button id="btn-view-replay" class="btn btn-blue" aria-label="Watch it being drawn"><svg><use href="#i-replay"/></svg></button>
         <button id="btn-view-play" class="btn btn-green" aria-label="Bring it to life"><svg><use href="#i-play"/></svg></button>
+        <button id="btn-view-color" class="btn btn-rainbow" aria-label="Color it in the coloring book"><svg><use href="#i-crayon"/></svg></button>
         <button id="btn-view-save" class="btn btn-purple" aria-label="Save as a picture"><svg><use href="#i-save"/></svg></button>
         <button id="btn-view-delete" class="btn btn-small btn-red hold" aria-label="Delete. Press and hold."><svg><use href="#i-trash"/></svg></button>
       </div>
@@ -120,10 +132,11 @@
         <li><b>Three stars:</b> no dots. Copy the little picture.</li>
       </ul>
       <p>Nothing is marked right or wrong. Tap the little picture or the speaker to see and hear a step again. Finished drawings are kept on this device only.</p>
+      <p>The crayon button sends a finished drawing to the coloring book, where it joins My Pictures as a page to color.</p>
       <p class="tip">Tip: on a tablet, use the browser menu to add this page to the home screen. It then opens full screen and works without internet.</p>
       <label class="switch"><input type="checkbox" id="opt-sound"> Voice and sounds</label>
       <label class="switch"><input type="checkbox" id="opt-unlock"> Open every level now</label>
-      <button id="btn-erase" class="btn-text btn-red hold">Hold to erase all stars and drawings</button>
+      <button id="btn-erase" class="btn-text btn-red hold">Hold to erase these stars and drawings</button>
     </div>
   </div>
 

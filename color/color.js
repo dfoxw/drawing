@@ -1823,7 +1823,7 @@
   }
 
   function showView(name) {
-    ['profileScreen', 'galleryScreen', 'workspaceScreen'].forEach(function (id) {
+    ['profileScreen', 'hubScreen', 'galleryScreen', 'workspaceScreen'].forEach(function (id) {
       $(id).classList.toggle('active', id === name);
     });
   }
@@ -1868,7 +1868,7 @@
       var av = document.createElement('div'); av.className = 'profile-avatar'; av.textContent = p.icon;
       var nm = document.createElement('h2'); nm.className = 'profile-name'; nm.textContent = p.name;
       var meta = document.createElement('div'); meta.className = 'profile-meta';
-      meta.textContent = n === 0 ? 'Ready to color!' : n + (n === 1 ? ' picture colored' : ' pictures colored');
+      meta.textContent = n === 0 ? 'Ready to play!' : n + (n === 1 ? ' picture colored' : ' pictures colored');
       card.appendChild(av); card.appendChild(nm); card.appendChild(meta);
       if (!isDefaultProfile(p.id)) {
         var rm = document.createElement('button');
@@ -1892,23 +1892,84 @@
     grid.appendChild(add);
   }
 
-  function selectProfile(p) {
+  // ---------- Draw & Color: one kid, two things to do ----------
+  // The chosen kid is remembered in localStorage so the drawing app
+  // (draw/index.html, a separate page) knows whose stars and drawings to show.
+  var KID_KEY = 'dc_kid';
+  var DRAW_KEY = 'lets-draw-v1:';   // + profile id: that kid's drawing stars and drawings
+
+  function rememberKid(p) {
+    try { localStorage.setItem(KID_KEY, JSON.stringify({ id: p.id, name: p.name, icon: p.icon, color: p.color, grad: p.grad })); } catch (e) {}
+  }
+  function rememberedKid() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KID_KEY)); } catch (e) {}
+    if (!saved || !saved.id) return null;
+    return profiles.filter(function (p) { return p.id === saved.id; })[0] || null;
+  }
+  function drawStars(profileId) {
+    var n = 0;
+    try {
+      var progress = (JSON.parse(localStorage.getItem(DRAW_KEY + profileId)) || {}).progress || {};
+      for (var k in progress) n += progress[k] || 0;
+    } catch (e) {}
+    return n;
+  }
+
+  function setProfile(p) {
     S.profile = p;
-    AudioFX.playChime();
-    AudioFX.speak('Hi ' + p.name + "! Let's color!");   // says the kid's name out loud
+    rememberKid(p);
     [$('galleryKidPill'), $('wsKidPill')].forEach(function (el) {
       el.textContent = p.icon + ' ' + p.name;
       el.style.background = p.grad;
     });
+  }
+
+  function showHub() {
+    var p = S.profile, colored = coloredCount(p.id), stars = drawStars(p.id);
+    $('hubTitle').textContent = p.icon + ' Hi ' + p.name + '!';
+    $('hubDrawMeta').textContent = stars === 0 ? 'Learn step by step' : '⭐ ' + stars + (stars === 1 ? ' star' : ' stars');
+    $('hubColorMeta').textContent = colored === 0 ? PAGES.length + ' pages' : colored + (colored === 1 ? ' picture colored' : ' pictures colored');
+    showView('hubScreen');
+    window.scrollTo(0, 0);
+  }
+
+  function openColoring() {
     S.galleryScroll = 0;
     renderGallery();
     showView('galleryScreen');
     window.scrollTo(0, 0);
   }
 
+  function selectProfile(p) {
+    setProfile(p);
+    AudioFX.playChime();
+    AudioFX.speak('Hi ' + p.name + '! Do you want to draw or color?');   // says the kid's name out loud
+    showHub();
+  }
+
+  function tappable(el, action) {
+    el.addEventListener('click', action);
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); action(); } });
+  }
+  tappable($('btnHubColor'), function () {
+    AudioFX.playPop(620);
+    AudioFX.speak("Let's color!");
+    openColoring();
+  });
+  tappable($('btnHubDraw'), function () {
+    AudioFX.playPop(620);
+    window.location.href = 'draw/index.html?kid=' + encodeURIComponent(S.profile.id);
+  });
+  $('btnGalleryHome').addEventListener('click', function () { AudioFX.playPop(440); showHub(); });
+
   function removeProfile(p) {
     profiles = profiles.filter(function (x) { return x.id !== p.id; });
     DB.del('profiles', p.id);
+    try {
+      localStorage.removeItem(DRAW_KEY + p.id);
+      if ((JSON.parse(localStorage.getItem(KID_KEY)) || {}).id === p.id) localStorage.removeItem(KID_KEY);
+    } catch (e) {}
     Object.keys(ART).forEach(function (k) {
       if (ART[k].profileId === p.id) { delete ART[k]; DB.del('artworks', k); DB.del('paints', k); DB.del('paints', k + '|backup'); }
     });
@@ -1955,12 +2016,14 @@
   $('btnSaveProfile').addEventListener('click', saveNewProfile);
   $('btnCancelProfile').addEventListener('click', function () { $('addProfileModal').classList.remove('open'); });
   $('newProfileName').addEventListener('keydown', function (e) { if (e.key === 'Enter') saveNewProfile(); });
-  $('btnSwitchKid').addEventListener('click', function () {
+  function switchKid() {
     AudioFX.playPop(440);
     renderProfiles();
     showView('profileScreen');
     window.scrollTo(0, 0);
-  });
+  }
+  $('btnSwitchKid').addEventListener('click', switchKid);
+  $('btnHubSwitch').addEventListener('click', switchKid);
 
   // =======================================================================
   // 9. GALLERY
@@ -2626,10 +2689,50 @@
   // =======================================================================
   // 16. BACKUP: EXPORT / IMPORT (move pictures between devices)
   // =======================================================================
+  // Stars and drawings from the drawing app, one entry per kid.
+  function exportDrawings() {
+    var out = {};
+    profiles.forEach(function (p) {
+      try {
+        var saved = JSON.parse(localStorage.getItem(DRAW_KEY + p.id));
+        if (saved) out[p.id] = saved;
+      } catch (e) {}
+    });
+    return out;
+  }
+
+  // Merges backed-up drawings into this device: the higher star count wins for each
+  // picture, and drawings this device does not have yet are added. Nothing is removed.
+  function importDrawings(all) {
+    var added = 0;
+    Object.keys(all || {}).forEach(function (kidId) {
+      var theirs = all[kidId];
+      if (!theirs || typeof theirs !== 'object') return;
+      if (!profiles.some(function (p) { return p.id === kidId; })) return;
+      try {
+        var mine = JSON.parse(localStorage.getItem(DRAW_KEY + kidId)) || {};
+        mine.progress = mine.progress || {};
+        mine.gallery = Array.isArray(mine.gallery) ? mine.gallery : [];
+        Object.keys(theirs.progress || {}).forEach(function (lesson) {
+          mine.progress[lesson] = Math.max(mine.progress[lesson] || 0, theirs.progress[lesson] || 0);
+        });
+        var have = {};
+        mine.gallery.forEach(function (g) { have[g.id] = true; });
+        (Array.isArray(theirs.gallery) ? theirs.gallery : []).forEach(function (g) {
+          if (!g || !g.id || !Array.isArray(g.strokes) || have[g.id]) return;
+          mine.gallery.push(g); added++;
+        });
+        mine.gallery.sort(function (a, b) { return (a.date || 0) - (b.date || 0); });
+        localStorage.setItem(DRAW_KEY + kidId, JSON.stringify(mine));
+      } catch (e) {}
+    });
+    return added;
+  }
+
   function exportBackup() {
     saveNow();
     Promise.all([DB.getAll('profiles'), DB.getAll('artworks'), DB.getAll('paints'), DB.getAll('customPages')]).then(function (res) {
-      var data = { app: 'TheColoringBook', version: 1, exported: Date.now(), profiles: res[0], artworks: res[1], paints: res[2], customPages: res[3] };
+      var data = { app: 'TheColoringBook', version: 1, exported: Date.now(), profiles: res[0], artworks: res[1], paints: res[2], customPages: res[3], drawings: exportDrawings() };
       var blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
       var url = URL.createObjectURL(blob), a = document.createElement('a'), d = new Date();
       function two(n) { return (n < 10 ? '0' : '') + n; }
@@ -2673,6 +2776,7 @@
         jobs.push(DB.get('paints', k).then(function (have) { if (!have) return DB.put('paints', paints[k]); }));
       });
       Promise.all(jobs).then(function () { return Promise.all(pagesToAdd.map(addCustomPage)); }).then(function () {
+        added += importDrawings(data.drawings);
         renderProfiles();
         AudioFX.playChime();
         toast(added === 0 ? 'Nothing new in that backup. This device is already up to date.' : 'Imported ' + added + (added === 1 ? ' picture!' : ' pictures!'));
@@ -2703,8 +2807,62 @@
       res[1].forEach(function (a) { if (a && a.key) ART[a.key] = a; });
       return Promise.all(res[2].sort(function (a, b) { return a.key < b.key ? -1 : 1; }).map(addCustomPage));
     }).then(function () {
+      return takeDrawingToColor();
+    }).then(function (drawnPage) {
       renderProfiles();
+      route(drawnPage);
     });
   }
+
+  // ---------- Draw & Color: arriving from the drawing app ----------
+  // "Color it" in the drawing app leaves the drawing here as line art.
+  // It joins My Pictures like an uploaded page, and opens straight away.
+  var PENDING_KEY = 'dc_pending_page';
+  function takeDrawingToColor() {
+    var rec = null;
+    try {
+      rec = JSON.parse(sessionStorage.getItem(PENDING_KEY));
+      sessionStorage.removeItem(PENDING_KEY);
+    } catch (e) {}
+    if (!rec || !rec.key || !rec.dataURL || !/^data:image\//.test(rec.dataURL)) return Promise.resolve(null);
+    if (PAGE_BY_ID[rec.key]) return Promise.resolve(PAGE_BY_ID[rec.key]);   // colored before: keep that coloring
+    rec = { key: String(rec.key), name: String(rec.name || 'My Drawing').slice(0, 24), dataURL: rec.dataURL };
+    DB.put('customPages', rec);
+    return addCustomPage(rec);
+  }
+
+  // index.html#hub and index.html#color skip "Who's playing?" for the kid already chosen.
+  function route(drawnPage) {
+    var where = (window.location.hash || '').replace(/^#/, '');
+    if (!where && !drawnPage) return;
+    try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
+    var kid = rememberedKid();
+    if (!kid) return;
+    setProfile(kid);
+    if (drawnPage) { S.filter = 'custom'; openPage(drawnPage); }
+    else if (where === 'color') openColoring();
+    else showHub();
+  }
+
+  // Works without internet after the first visit. The drawing app is a separate
+  // page, so its files are fetched and kept here too, ready before it is first opened.
+  if ('serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').then(function () {
+        return navigator.serviceWorker.ready;
+      }).then(function (reg) {
+        var files = performance.getEntriesByType('resource')
+          .map(function (r) { return r.name; })
+          .filter(function (url) { return url.indexOf(window.location.origin) === 0; });
+        files.push(window.location.href.split('#')[0]);
+        return fetch('draw/index.html').then(function (res) { return res.text(); }).then(function (html) {
+          files.push('draw/index.html');
+          html.replace(/(?:src|href)="([^"#:]+\.(?:js|css))"/g, function (all, path) { files.push('draw/' + path); });
+          if (reg.active) reg.active.postMessage({ keep: files });
+        });
+      }).catch(function () {});
+    });
+  }
+
         boot();
 })();

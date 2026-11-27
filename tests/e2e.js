@@ -1,4 +1,5 @@
-// Plays through every lesson in a real browser, the way a child would.
+// Plays through the whole app in a real browser, the way a child would:
+// pick a kid, draw every picture at every level, color a drawing, and so on.
 // Needs Playwright:  npm install --no-save playwright  then  node tests/e2e.js
 'use strict';
 const http = require('node:http');
@@ -19,122 +20,64 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
-const SCREENS = [
-  { name: 'tablet landscape', width: 1024, height: 600 },
-  { name: 'tablet portrait', width: 768, height: 1024 },
-];
+const LANDSCAPE = { width: 1024, height: 600 };
+const PORTRAIT = { width: 768, height: 1024 };
+let base;
 
-async function run() {
-  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-  const url = `http://127.0.0.1:${server.address().port}/index.html`;
-  const browser = await chromium.launch();
-  let checks = 0;
+function watch(page) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  return errors;
+}
 
-  for (const screen of SCREENS) {
-    const context = await browser.newContext({ viewport: screen, hasTouch: true });
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    await page.goto(url);
+/** From "Who's playing?" to the drawing app's list of pictures. */
+async function enterDrawing(page, kidIndex) {
+  await page.goto(base + 'index.html');
+  await page.locator('.profile-card').nth(kidIndex).click();
+  await page.locator('#hubScreen.active').waitFor();
+  await page.locator('#btnHubDraw').click();
+  await page.locator('#lesson-list .card').first().waitFor();
+}
 
-    const lessonCount = await page.evaluate(() => DrawApp.lessons.length);
-    assert.ok(lessonCount >= 1);
-    assert.strictEqual(await page.locator('.card').count(), lessonCount);
+/** Draw one picture from the list, start to finish. Ends on the come-to-life scene. */
+async function drawLesson(page, n, level, opts = {}) {
+  const card = page.locator('.card').nth(n);
+  await card.locator('.star').nth(level - 1).click();
+  const info = await page.evaluate(() => {
+    const s = DrawApp.debug.session();
+    return { id: s.lesson.id, title: s.lesson.title, steps: s.lesson.steps.length, level: s.level };
+  });
+  assert.strictEqual(info.level, level);
 
-    for (let n = 0; n < lessonCount; n++) {
-      for (const level of [1, 2, 3]) {
-        const card = page.locator('.card').nth(n);
-        if (level > 1) {
-          assert.ok(!(await card.locator('.star').nth(level - 1).getAttribute('class')).includes('locked'),
-            `level ${level} should be open once level ${level - 1} is done`);
-        }
-        if (level < 3) {
-          assert.ok((await card.locator('.star').nth(level).getAttribute('class')).includes('locked'),
-            `level ${level + 1} should be locked before level ${level} is done`);
-        }
-        await card.locator('.star').nth(level - 1).click();
-        const info = await page.evaluate(() => {
-          const s = DrawApp.debug.session();
-          return { id: s.lesson.id, steps: s.lesson.steps.length, level: s.level };
-        });
-        assert.strictEqual(info.level, level);
+  const screen = page.viewportSize();
+  const box = await page.locator('#stage').boundingBox();
+  assert.ok(Math.abs(box.width - box.height) < 1 && box.width > 250, `page is ${box.width} x ${box.height}`);
+  assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= screen.width && box.y + box.height <= screen.height);
 
-        // The page must be a square that fits on screen.
-        const box = await page.locator('#stage').boundingBox();
-        assert.ok(Math.abs(box.width - box.height) < 1 && box.width > 250, `${screen.name}: page is ${box.width} x ${box.height}`);
-        assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= screen.width && box.y + box.height <= screen.height);
-
-        for (let step = 0; step < info.steps; step++) {
-          assert.ok(await page.locator('#btn-next').isDisabled(), 'Next waits until something is drawn');
-          await traceStep(page, step);
-          const traced = await page.evaluate(() => DrawApp.debug.session().traced);
-          // With dots to follow, a full trace is noticed. With no dots, nothing is judged.
-          assert.strictEqual(traced, level < 3, `${info.id} level ${level} step ${step + 1}: traced = ${traced}`);
-          await page.locator('#btn-next').click({ force: true });
-        }
-
-        // Colouring is optional: finish straight away on some runs, colour on others.
-        assert.ok(await page.locator('#palette').isVisible());
-        if (level === 1) {
-          await page.locator('.swatch').nth(3).click();
-          const r = await page.locator('#ink-line').boundingBox();
-          await page.mouse.move(r.x + r.width * 0.4, r.y + r.height * 0.5);
-          await page.mouse.down();
-          await page.mouse.move(r.x + r.width * 0.6, r.y + r.height * 0.6, { steps: 10 });
-          await page.mouse.up();
-          assert.ok(await page.evaluate(() => DrawApp.debug.ink.strokes.some((s) => s.f === 1)), 'crayon stroke recorded');
-        }
-        await page.locator('#btn-next').click({ force: true });
-
-        assert.ok(await page.locator('#alive .scene').isVisible(), 'the scene opens');
-        await page.locator('#alive .scene').click({ position: { x: screen.width / 2, y: screen.height * 0.6 } });
-        await page.locator('#btn-alive-home').click();
-        assert.strictEqual(await page.evaluate((id) => DrawApp.store.level(id), info.id), level);
-        checks++;
-      }
-    }
-
-    // Everything drawn is in the gallery and survives a reload.
-    await page.reload();
-    await page.locator('#btn-gallery').click();
-    assert.strictEqual(await page.locator('.picture-card').count(), lessonCount * 3);
-    await page.locator('.picture-card').first().click();
-    assert.ok(await page.locator('#viewer-canvas').isVisible());
-    await page.locator('#btn-view-replay').click();
-    await page.locator('#btn-view-play').click();
-    assert.ok(await page.locator('#alive .scene').isVisible());
-    await page.locator('#btn-alive-home').click();
-    assert.ok(await page.locator('#gallery').isVisible(), 'back goes to the gallery');
-
-    // Deleting needs a press and hold.
-    await page.locator('.picture-card').first().click();
-    await page.locator('#btn-view-delete').click();
-    assert.ok(await page.locator('#viewer').isVisible(), 'a quick tap does not delete');
-    const del = await page.locator('#btn-view-delete').boundingBox();
-    await page.mouse.move(del.x + del.width / 2, del.y + del.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(1100);
-    await page.mouse.up();
-    assert.strictEqual(await page.locator('.picture-card').count(), lessonCount * 3 - 1);
-
-    assert.deepStrictEqual(errors, [], `${screen.name}: page errors`);
-    await context.close();
+  for (let step = 0; step < info.steps; step++) {
+    assert.ok(await page.locator('#btn-next').isDisabled(), 'Next waits until something is drawn');
+    await traceStep(page, step);
+    const traced = await page.evaluate(() => DrawApp.debug.session().traced);
+    // With dots to follow, a full trace is noticed. With no dots, nothing is judged.
+    assert.strictEqual(traced, level < 3, `${info.id} level ${level} step ${step + 1}: traced = ${traced}`);
+    await page.locator('#btn-next').click({ force: true });
   }
 
-  // Offline: after one visit the service worker can serve the app with the server gone.
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await page.goto(url);
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 10000 });
-  await page.waitForFunction(async () => (await (await caches.open('lets-draw-v1')).keys()).length >= 10, null, { timeout: 10000 });
-  await context.setOffline(true);
-  await page.reload();
-  assert.ok((await page.locator('.card').count()) >= 1, 'the app opens offline');
-  await context.close();
-
-  await browser.close();
-  console.log(`ok: ${checks} lesson run-throughs on ${SCREENS.length} screen sizes, gallery, delete and offline all passed`);
+  assert.ok(await page.locator('#palette').isVisible());
+  if (opts.colour) {
+    await page.locator('.swatch').nth(3).click();
+    const r = await page.locator('#ink-line').boundingBox();
+    await page.mouse.move(r.x + r.width * 0.4, r.y + r.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(r.x + r.width * 0.6, r.y + r.height * 0.6, { steps: 10 });
+    await page.mouse.up();
+    assert.ok(await page.evaluate(() => DrawApp.debug.ink.strokes.some((s) => s.f === 1)), 'crayon stroke recorded');
+  }
+  await page.locator('#btn-next').click({ force: true });
+  assert.ok(await page.locator('#alive .scene').isVisible(), 'the scene opens');
+  await page.locator('#alive .scene').click({ position: { x: screen.width / 2, y: screen.height * 0.6 } });
+  return info;
 }
 
 // Draw over each line of a step with a slightly wobbly hand.
@@ -164,6 +107,175 @@ async function traceStep(page, stepIndex) {
     for (const q of pts.slice(1)) await page.mouse.move(...wobble(q));
     await page.mouse.up();
   }
+}
+
+async function run() {
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${server.address().port}/`;
+  const browser = await chromium.launch();
+  let runs = 0;
+
+  /* ---- 1. One kid, start to finish: home, draw, color the drawing, back home ---- */
+  {
+    const context = await browser.newContext({ viewport: LANDSCAPE, hasTouch: true });
+    const page = await context.newPage();
+    const errors = watch(page);
+
+    // Going straight to the drawing app with nobody chosen leads to "Who's playing?".
+    await page.goto(base + 'draw/index.html');
+    await page.locator('#profileScreen.active').waitFor();
+
+    await page.locator('.profile-card').first().click();
+    await page.locator('#hubScreen.active').waitFor();
+    const kid = await page.evaluate(() => JSON.parse(localStorage.getItem('dc_kid')));
+    assert.ok(kid && kid.id && kid.name, 'the chosen kid is remembered');
+    assert.ok((await page.locator('#hubTitle').textContent()).includes(kid.name));
+
+    await page.locator('#btnHubDraw').click();
+    await page.locator('#lesson-list .card').first().waitFor();
+    assert.ok((await page.locator('#kid-pill').textContent()).includes(kid.name), 'the drawing app shows who is drawing');
+
+    const lessonCount = await page.evaluate(() => DrawApp.lessons.length);
+    assert.strictEqual(await page.locator('.card').count(), lessonCount);
+
+    // Draw the first picture, then send it to the coloring book.
+    const first = await drawLesson(page, 0, 1, { colour: true });
+    runs++;
+    await page.locator('#btn-alive-color').click();
+    await page.locator('#workspaceScreen.active').waitFor();
+    const title = await page.locator('#wsPageTitle').textContent();
+    assert.ok(title.includes(kid.name) && title.includes(first.title), `coloring page is called "${title}"`);
+    assert.ok(!page.url().includes('#'), 'the address is tidied after arriving');
+
+    // The drawing really is on the page: plenty of dark outline pixels.
+    const dark = await page.evaluate(() => {
+      const c = document.getElementById('lineCanvas');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] > 128) n++;
+      return n;
+    });
+    assert.ok(dark > 3000, `only ${dark} outline pixels on the coloring page`);
+
+    // Color a little, finish, and see the report card.
+    const r = await page.locator('#paintCanvas').boundingBox();
+    await page.mouse.move(r.x + r.width * 0.48, r.y + r.height * 0.7);
+    await page.mouse.down();
+    await page.mouse.move(r.x + r.width * 0.52, r.y + r.height * 0.74, { steps: 8 });
+    await page.mouse.up();
+    await page.locator('#btnDone').click();
+    await page.locator('#doneModal.open').waitFor();
+    await page.locator('#btnPickAnother').click();
+    await page.locator('#galleryScreen.active').waitFor();
+    assert.ok((await page.locator('.gallery-card .card-label').allTextContents()).some((t) => t.includes(first.title)),
+      'the drawing is listed in My Pictures');
+
+    // Home shows what this kid has done in both halves of the app.
+    await page.locator('#btnGalleryHome').click();
+    await page.locator('#hubScreen.active').waitFor();
+    assert.ok((await page.locator('#hubDrawMeta').textContent()).includes('1 star'));
+    assert.ok((await page.locator('#hubColorMeta').textContent()).includes('1 picture'));
+
+    // Sending the same drawing again reuses the page, and keeps the coloring.
+    await page.locator('#btnHubDraw').click();
+    await page.locator('#btn-gallery').click();
+    await page.locator('.picture-card').first().click();
+    await page.locator('#btn-view-color').click();
+    await page.locator('#workspaceScreen.active').waitFor();
+    await page.locator('#btnBack').click();
+    const mine = (await page.locator('.gallery-card .card-label').allTextContents()).filter((t) => t.includes(first.title));
+    assert.strictEqual(mine.length, 1, 'no duplicate coloring page');
+
+    // Every other picture, at every level, with levels unlocking in order.
+    await page.goto(base + 'draw/index.html');
+    await page.locator('#lesson-list .card').first().waitFor();
+    for (let n = 0; n < lessonCount; n++) {
+      for (const level of [1, 2, 3]) {
+        if (n === 0 && level === 1) continue; // drawn above
+        const stars = page.locator('.card').nth(n).locator('.star');
+        assert.ok(!(await stars.nth(level - 1).getAttribute('class')).includes('locked'), `level ${level} should be open`);
+        if (level < 3) assert.ok((await stars.nth(level).getAttribute('class')).includes('locked'), `level ${level + 1} should be locked`);
+        const info = await drawLesson(page, n, level);
+        await page.locator('#btn-alive-home').click();
+        assert.strictEqual(await page.evaluate((id) => DrawApp.store.level(id), info.id), level);
+        runs++;
+      }
+    }
+
+    // Drawings survive a reload. The newest 40 are kept for each kid.
+    await page.reload();
+    await page.locator('#btn-gallery').click();
+    const kept = Math.min(40, lessonCount * 3);
+    assert.strictEqual(await page.locator('.picture-card').count(), kept);
+    await page.locator('.picture-card').first().click();
+    assert.ok(await page.locator('#viewer-canvas').isVisible());
+    await page.locator('#btn-view-replay').click();
+    await page.locator('#btn-view-play').click();
+    assert.ok(await page.locator('#alive .scene').isVisible());
+    await page.locator('#btn-alive-home').click();
+    assert.ok(await page.locator('#gallery').isVisible(), 'back goes to the gallery');
+
+    // Deleting needs a press and hold.
+    await page.locator('.picture-card').first().click();
+    await page.locator('#btn-view-delete').click();
+    assert.ok(await page.locator('#viewer').isVisible(), 'a quick tap does not delete');
+    const del = await page.locator('#btn-view-delete').boundingBox();
+    await page.mouse.move(del.x + del.width / 2, del.y + del.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(1100);
+    await page.mouse.up();
+    assert.strictEqual(await page.locator('.picture-card').count(), kept - 1);
+
+    // A second kid starts fresh: no stars, no drawings.
+    await page.locator('#btn-gallery-home').click();
+    await page.locator('#btn-hub').click();
+    await page.locator('#hubScreen.active').waitFor();
+    await page.locator('#btnHubSwitch').click();
+    await page.locator('.profile-card').nth(1).click();
+    assert.ok((await page.locator('#hubDrawMeta').textContent()).includes('Learn'), 'the second kid has no stars');
+    await page.locator('#btnHubDraw').click();
+    await page.locator('#lesson-list .card').first().waitFor();
+    assert.strictEqual(await page.locator('.star.earned').count(), 0);
+    await page.locator('#btn-gallery').click();
+    assert.strictEqual(await page.locator('.picture-card').count(), 0);
+    assert.ok(await page.locator('#gallery-empty').isVisible());
+
+    assert.deepStrictEqual(errors, [], 'page errors');
+    await context.close();
+  }
+
+  /* ---- 2. Portrait tablet: the layout still fits ---- */
+  {
+    const context = await browser.newContext({ viewport: PORTRAIT, hasTouch: true });
+    const page = await context.newPage();
+    const errors = watch(page);
+    await enterDrawing(page, 0);
+    await drawLesson(page, 1, 1, { colour: true });
+    runs++;
+    await page.locator('#btn-alive-color').click();
+    await page.locator('#workspaceScreen.active').waitFor();
+    assert.deepStrictEqual(errors, [], 'page errors in portrait');
+    await context.close();
+  }
+
+  /* ---- 3. Offline: one visit to the home page is enough for the whole app ---- */
+  {
+    const context = await browser.newContext({ viewport: LANDSCAPE });
+    const page = await context.newPage();
+    await page.goto(base + 'index.html');
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 10000 });
+    await page.waitForFunction(async () => (await (await caches.open('draw-color-v1')).keys()).length >= 20, null, { timeout: 10000 });
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator('.profile-card').first().click();
+    await page.locator('#btnHubDraw').click();
+    await page.locator('#lesson-list .card').first().waitFor();
+    assert.ok((await page.locator('.card').count()) >= 1, 'the drawing app opens offline without having been visited');
+    await context.close();
+  }
+
+  await browser.close();
+  console.log(`ok: ${runs} drawings made; kids, coloring hand-off, gallery, delete, portrait and offline all passed`);
 }
 
 run().then(() => server.close(), (err) => { console.error(err); server.close(); process.exit(1); });

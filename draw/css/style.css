@@ -108,6 +108,25 @@ button { font: inherit; color: inherit; border: 0; padding: 0; margin: 0; backgr
 }
 .bar h1 { margin: 0; font-size: clamp(26px, 5vw, 44px); color: #e4572e; letter-spacing: .5px; text-align: center; }
 .bar-space { width: var(--btn); }
+.bar-side { flex: 1 1 0; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.bar-end { justify-content: flex-end; }
+a.btn { text-decoration: none; }
+
+/* Who is drawing, in the colours they picked on the home page. */
+.kid-pill {
+  background: linear-gradient(145deg, #38bdf8, #2563eb);
+  color: #fff;
+  font-weight: 800;
+  font-size: clamp(14px, 2vw, 19px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .14);
+}
+.btn-rainbow { background: linear-gradient(135deg, #ff5a5f, #ff9f1c 30%, #ffd60a 50%, #4caf50 70%, #4d96ff 88%, #b47aea); }
+.alive-buttons { display: flex; gap: 12px; }
 
 .cards {
   flex: 1;

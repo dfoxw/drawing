@@ -3,7 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>The Coloring Book</title>
+  <title>Draw &amp; Color</title>
+  <meta name="description" content="Learn to draw step by step, then color it in. For small children." />
+  <meta name="theme-color" content="#ffcf4a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Draw &amp; Color" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="stylesheet" href="color/color.css" />
 </head>
 <body>
@@ -13,12 +21,12 @@
   <input id="fileUploadInput" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;" />
 
   <!-- =========================================================
-       VIEW 1: PROFILE SELECTION SCREEN ("WHO'S COLORING TODAY?")
+       VIEW 1: PROFILE SELECTION SCREEN ("WHO'S PLAYING TODAY?")
        ========================================================= -->
-  <section id="profileScreen" class="view-screen profile-screen active" aria-label="Who's Coloring Today">
+  <section id="profileScreen" class="view-screen profile-screen active" aria-label="Who's Playing Today">
     <div class="profile-hero">
-      <h1 class="hero-title">🖍️ The Coloring Book</h1>
-      <p class="hero-sub">Who's Coloring Today? Tap your name!</p>
+      <h1 class="hero-title">✏️ Draw &amp; Color 🖍️</h1>
+      <p class="hero-sub">Who's playing today? Tap your name!</p>
     </div>
     <div id="profileGrid" class="profile-grid"></div>
     <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:center; background:rgba(255,255,255,0.7); border-radius:18px; padding:10px 16px;">
@@ -27,6 +35,30 @@
       <button id="btnImport" type="button" class="btn hdr-btn" title="Load pictures from a backup file made on another device">⬆️ Import Backup</button>
       <input id="importInput" type="file" accept=".json,application/json" style="display:none;" />
     </div>
+  </section>
+
+  <!-- =========================================================
+       VIEW 1B: HOME ("DRAW OR COLOR?")
+       Color opens the coloring book below. Draw opens draw/index.html.
+       ========================================================= -->
+  <section id="hubScreen" class="view-screen profile-screen hub-screen" aria-label="Draw or Color">
+    <div class="profile-hero">
+      <h1 id="hubTitle" class="hero-title">Hi!</h1>
+      <p class="hero-sub">What do you want to do?</p>
+    </div>
+    <div class="hub-grid">
+      <div id="btnHubDraw" class="profile-card hub-card hub-draw" role="button" tabindex="0">
+        <div class="profile-avatar">✏️</div>
+        <h2 class="profile-name">Draw</h2>
+        <div id="hubDrawMeta" class="profile-meta">Learn step by step</div>
+      </div>
+      <div id="btnHubColor" class="profile-card hub-card hub-color" role="button" tabindex="0">
+        <div class="profile-avatar">🖍️</div>
+        <h2 class="profile-name">Color</h2>
+        <div id="hubColorMeta" class="profile-meta">Pick a page</div>
+      </div>
+    </div>
+    <button id="btnHubSwitch" type="button" class="btn hdr-btn" style="background:#fef3c7; color:#92400e; border-color:#fcd34d;">👥 Switch Kid</button>
   </section>
 
   <!-- =========================================================
@@ -42,6 +74,7 @@
       </div>
 
       <div class="gallery-controls">
+        <button id="btnGalleryHome" type="button" class="btn hdr-btn" title="Back to Draw or Color">🏠 Home</button>
         <div id="galleryKidPill" class="kid-badge-pill">🦖 Logan</div>
         <button id="btnSwitchKid" type="button" class="btn hdr-btn" style="background:#fef3c7; color:#92400e; border-color:#fcd34d;">👥 Switch Kid</button>
         <button id="btnGalleryMute" type="button" class="btn hdr-btn" title="Mute / Unmute Sound & Voice">🔊</button>

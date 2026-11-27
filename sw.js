@@ -1,7 +1,7 @@
 /* Service worker: lets the app open without internet once it has been visited. */
 'use strict';
 
-var CACHE = 'lets-draw-v1';
+var CACHE = 'draw-color-v1';
 
 self.addEventListener('install', function () { self.skipWaiting(); });
 

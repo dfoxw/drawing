@@ -23,8 +23,31 @@
 
   /* ---- storage ---------------------------------------------------- */
 
-  var KEY = 'lets-draw-v1';
-  var MAX_DRAWINGS = 60;
+  // Draw & Color is one app in two pages. The home page (../index.html) asks
+  // "Who's playing?" and remembers the answer here, so each kid has their own
+  // stars and drawings.
+  var KID_KEY = 'dc_kid';
+  var MUTE_KEY = 'tcb_muted';       // shared with the coloring book: one mute for the whole app
+  var LEGACY_KEY = 'lets-draw-v1';  // from before there were kids
+
+  function readKid() {
+    var kid = null;
+    try { kid = JSON.parse(localStorage.getItem(KID_KEY)); } catch (e) { /* no storage */ }
+    if (kid && !kid.id) kid = null;
+    // The home page also puts the kid in the address, in case storage is blocked.
+    var inAddress = typeof location !== 'undefined' && /[?&]kid=([^&#]+)/.exec(location.search || '');
+    if (inAddress) {
+      var id = decodeURIComponent(inAddress[1]);
+      if (!kid || kid.id !== id) kid = { id: id, name: '', icon: '' };
+    }
+    return kid;
+  }
+
+  /** The kid who is drawing: { id, name, icon, grad }, or null if nobody was chosen. */
+  DA.kid = readKid();
+
+  var KEY = LEGACY_KEY + ':' + (DA.kid ? DA.kid.id : 'guest');
+  var MAX_DRAWINGS = 40;
   var memory = null;
 
   function blank() {
@@ -36,6 +59,11 @@
     memory = blank();
     try {
       var raw = localStorage.getItem(KEY);
+      if (!raw && DA.kid) {
+        // Drawings made before kids existed go to the first kid who opens the app.
+        raw = localStorage.getItem(LEGACY_KEY);
+        if (raw) { localStorage.setItem(KEY, raw); localStorage.removeItem(LEGACY_KEY); }
+      }
       if (raw) memory = Object.assign(blank(), JSON.parse(raw));
     } catch (e) { /* private mode or broken data: start fresh, in memory */ }
     return memory;
@@ -71,8 +99,13 @@
       return d.unlockAll || level <= (d.progress[lessonId] || 0) + 1;
     },
 
-    get muted() { return load().muted; },
-    set muted(v) { load().muted = !!v; persist(); },
+    get muted() {
+      try { return localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { return load().muted; }
+    },
+    set muted(v) {
+      load().muted = !!v;
+      try { localStorage.setItem(MUTE_KEY, v ? '1' : '0'); } catch (e) { /* kept in memory */ }
+    },
 
     get unlockAll() { return load().unlockAll; },
     set unlockAll(v) { load().unlockAll = !!v; persist(); },
@@ -197,6 +230,29 @@
       });
     });
     ctx.restore();
+  };
+
+  /**
+   * The pencil lines alone, as a coloring page: dark lines on white, 960 x 600,
+   * with the drawing grown to fill the page. Returns a JPEG data URL.
+   */
+  DA.coloringPage = function (strokes) {
+    var W = 960, H = 600, MARGIN = 44;
+    var lines = strokes.filter(function (s) { return !s.f; });
+    var box = DA.inkBounds(lines) || { x: 0, y: 0, w: DA.SIZE, h: DA.SIZE };
+    var k = Math.min((W - MARGIN * 2) / Math.max(box.w, 40), (H - MARGIN * 2) / Math.max(box.h, 40), 2.6);
+    var canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.translate(W / 2 - (box.x + box.w / 2) * k, H / 2 - (box.y + box.h / 2) * k);
+    ctx.scale(k, k);
+    // Bold, even outlines whatever the size, like a printed coloring book.
+    var width = Math.max(6, Math.min(9, 5 * k)) / k;
+    lines.forEach(function (s) { DA.drawStroke(ctx, { c: '#111827', w: width, k: s.k, p: s.p }); });
+    return canvas.toDataURL('image/jpeg', 0.92);
   };
 
   DA.countPoints = function (strokes) {
