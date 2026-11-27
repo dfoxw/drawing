@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>Brain Break!</title>
+<meta name="description" content="Move your body to play. The camera watches which way you move." />
+<meta name="theme-color" content="#4f46e5" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<!--
+  BRAIN BREAK - one file, nothing to install, nothing downloaded.
+
+  The player stands in front of the device and moves: step left, step right,
+  jump, duck, dance, freeze. The camera picture is compared with the picture a
+  moment before, on this device, to see where the movement is. Nothing is
+  recorded and nothing is sent anywhere.
+
+  Parts of this file, in order:
+    1. Looks (CSS)
+    2. The page (HTML)
+    3. MOTION    - turns camera pictures into "moving left / right / up / down / still"
+    4. SOUND     - voice, sound effects and a little music loop, all made here
+    5. GAMES     - Follow the Arrows, This or That, Freeze Dance
+    6. SCREENS   - home, get ready, playing, finished
+-->
+<style>
+  :root {
+    --ink: #1e1b4b;
+    --left: #38bdf8; --right: #f472b6; --up: #facc15; --down: #4ade80; --go: #22c55e;
+    --font: ui-rounded, "Arial Rounded MT Bold", "Nunito", "Fredoka", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; font-family: var(--font); color: #fff; touch-action: manipulation; }
+  body { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(135deg, #4f46e5, #9333ea 55%, #ec4899); }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; border: 0; margin: 0; cursor: pointer; }
+
+  /* the camera picture fills the screen, flipped like a mirror */
+  #cam { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); background: #000; }
+  #shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0) 40%, rgba(15, 23, 42, .5)); pointer-events: none; }
+  body.no-cam #cam, body.no-cam #shade, body.at-home #cam, body.at-home #shade { display: none; }
+  body.no-cam .zone, body.no-cam .lane { display: none; } /* the boxes only mean something with a camera */
+
+  /* the four places to move into */
+  .zone { position: absolute; pointer-events: none; opacity: 0; transition: opacity .2s; border: 6px dashed rgba(255, 255, 255, .85); border-radius: 26px; }
+  .zone.show { opacity: .35; }
+  .zone.target { opacity: 1; border-style: solid; animation: glow .5s ease-in-out infinite alternate; }
+  .zone.hit { opacity: 1; border-style: solid; background: rgba(255, 255, 255, .55) !important; }
+  .zone-left { left: 1%; top: 22%; bottom: 3%; width: 25%; border-color: var(--left); }
+  .zone-right { right: 1%; top: 22%; bottom: 3%; width: 25%; border-color: var(--right); }
+  .zone-top { left: 1%; right: 1%; top: 1.5%; height: 18.5%; border-color: var(--up); }
+  .zone-bottom { left: 27%; right: 27%; bottom: 2%; height: 20%; border-color: var(--down); }
+  .zone-left.target { background: rgba(56, 189, 248, .32); }
+  .zone-right.target { background: rgba(244, 114, 182, .32); }
+  .zone-top.target { background: rgba(250, 204, 21, .32); }
+  .zone-bottom.target { background: rgba(74, 222, 128, .32); }
+  @keyframes glow { from { box-shadow: 0 0 0 0 rgba(255, 255, 255, .0); } to { box-shadow: 0 0 40px 10px rgba(255, 255, 255, .55); } }
+
+  .screen { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center;
+    padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); }
+
+  .btn { border-radius: 22px; font-weight: 900; box-shadow: 0 6px 0 rgba(0, 0, 0, .22); transition: transform .08s, box-shadow .08s; }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0, 0, 0, .22); }
+  .round { width: 58px; height: 58px; border-radius: 50%; background: rgba(255, 255, 255, .92); color: var(--ink); font-size: 26px; display: inline-flex; align-items: center; justify-content: center; }
+  .corner { position: absolute; top: calc(12px + env(safe-area-inset-top)); display: flex; gap: 10px; z-index: 30; }
+  .corner.l { left: calc(12px + env(safe-area-inset-left)); }
+  .corner.r { right: calc(12px + env(safe-area-inset-right)); }
+
+  /* ---- home ---- */
+  #home { justify-content: center; gap: clamp(10px, 2.4vh, 22px); overflow-y: auto; }
+  h1 { margin: 0; font-size: clamp(40px, 9vw, 86px); line-height: 1; text-shadow: 0 5px 0 rgba(0, 0, 0, .22); text-align: center; }
+  .tag { margin: 0; font-size: clamp(16px, 2.6vw, 24px); font-weight: 800; opacity: .95; text-align: center; }
+  .modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; width: 100%; max-width: 980px; }
+  .mode { padding: 18px 12px 16px; color: var(--ink); background: #fff; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+  .mode .big { font-size: clamp(44px, 8vw, 78px); line-height: 1.1; }
+  .mode .name { font-size: clamp(18px, 2.8vw, 28px); }
+  .mode .how { font-size: clamp(12px, 1.6vw, 15px); font-weight: 700; color: #64748b; }
+  .mode .best { font-size: 13px; font-weight: 800; color: #b45309; min-height: 17px; }
+  .lengths { display: flex; gap: 10px; align-items: center; font-weight: 800; flex-wrap: wrap; justify-content: center; }
+  .chip { padding: 10px 18px; border-radius: 999px; background: rgba(255, 255, 255, .25); font-weight: 900; font-size: 17px; }
+  .chip.on { background: #fff; color: var(--ink); }
+  .note { margin: 0; font-size: 13px; font-weight: 700; opacity: .85; text-align: center; max-width: 640px; }
+  @media (max-width: 640px) { .modes { grid-template-columns: 1fr; max-width: 420px; } .mode { flex-direction: row; text-align: left; gap: 14px; } .mode .big { font-size: 46px; } }
+
+  /* ---- get ready ---- */
+  #ready { justify-content: flex-end; pointer-events: none; }
+  .lane { position: absolute; top: 22%; bottom: 3%; left: 27%; right: 27%; border: 6px dashed rgba(255, 255, 255, .7); border-bottom: 0; border-radius: 40px 40px 0 0; }
+  .banner { background: rgba(15, 23, 42, .78); border-radius: 26px; padding: 14px 26px; text-align: center; font-weight: 900; font-size: clamp(20px, 3.6vw, 36px); max-width: 92%; }
+  .banner small { display: block; font-size: .55em; font-weight: 700; opacity: .9; margin-top: 4px; }
+  #count { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: clamp(120px, 30vw, 300px); font-weight: 900; text-shadow: 0 8px 0 rgba(0, 0, 0, .3); }
+  #count.pop { animation: pop .8s ease-out; }
+  @keyframes pop { 0% { transform: translate(-50%, -50%) scale(.3); opacity: 0; } 30% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1); opacity: .9; } }
+
+  /* ---- playing ---- */
+  #play { pointer-events: none; }
+  #play .hud, #play button { pointer-events: auto; }
+  .hud { width: 100%; display: flex; align-items: center; gap: 12px; padding: 0 70px; }
+  .timebar { flex: 1; height: 16px; border-radius: 999px; background: rgba(255, 255, 255, .28); overflow: hidden; }
+  .timebar i { display: block; height: 100%; width: 0%; background: #fff; border-radius: 999px; }
+  .score { font-size: clamp(22px, 3.4vw, 34px); font-weight: 900; background: rgba(15, 23, 42, .65); border-radius: 999px; padding: 6px 16px; white-space: nowrap; }
+  #prompt { position: absolute; top: 24%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; width: 46%; min-width: 250px; }
+  #prompt .icon { font-size: clamp(70px, 15vw, 150px); line-height: 1; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .25)); }
+  #prompt .icon svg { width: 1em; height: 1em; display: block; }
+  #prompt .word { font-size: clamp(40px, 9vw, 96px); font-weight: 900; line-height: 1; text-shadow: 0 5px 0 rgba(0, 0, 0, .3), 0 0 26px rgba(0, 0, 0, .45); text-align: center; }
+  #prompt .sub { font-size: clamp(18px, 3vw, 30px); font-weight: 800; text-align: center; text-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
+  #prompt.in { animation: slam .35s cubic-bezier(.3, 1.6, .5, 1); }
+  @keyframes slam { from { transform: translateX(-50%) scale(.3); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+  .meter { width: 100%; height: 22px; border-radius: 999px; background: rgba(15, 23, 42, .6); overflow: hidden; border: 3px solid #fff; }
+  .meter i { display: block; height: 100%; width: 0%; background: var(--go); border-radius: 999px; }
+  #cheer { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0); font-size: clamp(54px, 13vw, 140px); font-weight: 900; color: #fde047;
+    text-shadow: 0 6px 0 rgba(0, 0, 0, .3), 0 0 30px rgba(0, 0, 0, .5); white-space: nowrap; pointer-events: none; }
+  #cheer.go { animation: cheer .8s ease-out; }
+  #cheer.soft { color: #fff; }
+  @keyframes cheer { 0% { transform: translate(-50%, -50%) scale(.2) rotate(-8deg); opacity: 0; } 25% { transform: translate(-50%, -50%) scale(1.1) rotate(3deg); opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(-50%, -62%) scale(1); opacity: 0; } }
+
+  /* this or that */
+  /* The cards sit in the top half of each side box, see-through, so the players can still see themselves below. */
+  .pick { position: absolute; top: 24%; height: 44%; width: 24%; border-radius: 26px; background: rgba(255, 255, 255, .8); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 8px; pointer-events: auto; box-shadow: 0 6px 0 rgba(0, 0, 0, .22); }
+  .pick.a { left: 1.5%; } .pick.b { right: 1.5%; }
+  .pick .em { font-size: clamp(50px, 11vw, 120px); line-height: 1.05; }
+  .pick .nm { font-size: clamp(18px, 3vw, 34px); font-weight: 900; }
+  .pick .bar { width: 82%; height: 14px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+  .pick .bar i { display: block; height: 100%; width: 0%; background: var(--go); }
+  .pick.won { background: #fde047; transform: scale(1.06); transition: transform .2s; }
+  .pick.lost { opacity: .35; }
+
+  /* buttons for playing without a camera */
+  #pad { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 12px; align-items: flex-end; pointer-events: auto; }
+  #pad button { width: 84px; height: 84px; border-radius: 24px; background: #fff; color: var(--ink); font-size: 40px; font-weight: 900; }
+  #pad .did { width: auto; padding: 0 26px; font-size: 26px; background: var(--go); color: #fff; }
+  #pad svg { width: 52px; height: 52px; }
+
+  /* ---- finished ---- */
+  #done { justify-content: center; gap: 18px; text-align: center; background: rgba(15, 23, 42, .55); }
+  #done .stars { font-size: clamp(60px, 14vw, 140px); line-height: 1; }
+  #done .count { font-size: clamp(26px, 5vw, 48px); font-weight: 900; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .wide { padding: 18px 30px; font-size: clamp(20px, 3.2vw, 30px); background: #fff; color: var(--ink); }
+  .wide.green { background: var(--go); color: #fff; }
+
+  /* ---- grown-ups ---- */
+  #grownups { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; background: rgba(15, 23, 42, .7); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .panel { background: #fff; color: #1e293b; border-radius: 24px; padding: 22px 24px; max-width: 560px; max-height: 100%; overflow-y: auto; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.45; user-select: text; -webkit-user-select: text; }
+  .panel h2 { margin: 0 0 8px; }
+  .panel ul { padding-left: 20px; margin: 8px 0; }
+  .panel .chip { background: #e2e8f0; color: #1e293b; }
+  .panel .chip.on { background: #4f46e5; color: #fff; }
+  #dbg { position: absolute; left: 8px; bottom: 8px; z-index: 60; font: 12px/1.3 ui-monospace, monospace; background: rgba(0, 0, 0, .7); padding: 6px 8px; border-radius: 8px; white-space: pre; pointer-events: none; }
+</style>
+</head>
+<body class="at-home">
+
+<video id="cam" playsinline muted autoplay></video>
+<div id="shade"></div>
+<div class="zone zone-left" data-zone="left"></div>
+<div class="zone zone-right" data-zone="right"></div>
+<div class="zone zone-top" data-zone="top"></div>
+<div class="zone zone-bottom" data-zone="bottom"></div>
+
+<!-- HOME -->
+<section id="home" class="screen">
+  <div class="corner l"><button id="btnGrown" class="btn round" aria-label="For grown-ups">⚙️</button></div>
+  <div class="corner r">
+    <button id="btnSound" class="btn round" aria-label="Sound on or off">🔊</button>
+    <button id="btnFull" class="btn round" aria-label="Full screen" hidden>⛶</button>
+  </div>
+  <h1>Brain Break!</h1>
+  <p class="tag">Stand back, and move your whole body to play!</p>
+  <div class="modes">
+    <button class="btn mode" data-mode="arrows"><span class="big">🏃</span><span><span class="name">Follow the Arrows</span><br><span class="how">Jump, duck, left, right!</span><br><span class="best" data-best="arrows"></span></span></button>
+    <button class="btn mode" data-mode="pick"><span class="big">🤔</span><span><span class="name">This or That</span><br><span class="how">Run to the side you like best!</span><br><span class="best" data-best="pick"></span></span></button>
+    <button class="btn mode" data-mode="freeze"><span class="big">🧊</span><span><span class="name">Freeze Dance</span><br><span class="how">Dance! Then freeze like ice!</span><br><span class="best" data-best="freeze"></span></span></button>
+  </div>
+  <div class="lengths">
+    <span>How long?</span>
+    <button class="chip" data-len="60">1 minute</button>
+    <button class="chip on" data-len="120">2 minutes</button>
+    <button class="chip" data-len="180">3 minutes</button>
+  </div>
+  <p class="note">The camera is only used to see which way you move. The picture stays on this device and is never saved or sent anywhere.</p>
+</section>
+
+<!-- GET READY -->
+<section id="ready" class="screen" hidden>
+  <div class="lane"></div>
+  <div id="count" hidden></div>
+  <div class="banner"><span id="readyText">Stand in the middle!</span><small id="readyHint">Step back until your head is under the yellow box.</small></div>
+</section>
+
+<!-- PLAYING -->
+<section id="play" class="screen" hidden>
+  <div class="corner l"><button id="btnQuit" class="btn round" aria-label="Stop the game">✕</button></div>
+  <div class="hud">
+    <div class="timebar"><i id="timeFill"></i></div>
+    <div class="score">⭐ <span id="score">0</span></div>
+  </div>
+  <button class="pick a" id="pickA" hidden><span class="em"></span><span class="nm"></span><span class="bar"><i></i></span></button>
+  <button class="pick b" id="pickB" hidden><span class="em"></span><span class="nm"></span><span class="bar"><i></i></span></button>
+  <div id="prompt" hidden>
+    <div class="icon" id="pIcon"></div>
+    <div class="word" id="pWord"></div>
+    <div class="sub" id="pSub"></div>
+    <div class="meter" id="pMeter" hidden><i></i></div>
+  </div>
+  <div id="cheer"></div>
+  <div id="pad" hidden>
+    <button class="btn" data-move="left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M14 4 6 12l8 8v-5h5V9h-5z" fill="currentColor"/></svg></button>
+    <button class="btn" data-move="down" aria-label="Duck"><svg viewBox="0 0 24 24"><path d="M4 10l8 8 8-8h-5V5H9v5z" fill="currentColor"/></svg></button>
+    <button class="btn" data-move="up" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M4 14l8-8 8 8h-5v5H9v-5z" fill="currentColor"/></svg></button>
+    <button class="btn" data-move="right" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M10 4l8 8-8 8v-5H5V9h5z" fill="currentColor"/></svg></button>
+    <button class="btn did" data-move="did">I did it!</button>
+  </div>
+</section>
+
+<!-- FINISHED -->
+<section id="done" class="screen" hidden>
+  <div class="stars" id="doneStars">⭐</div>
+  <h1 id="doneTitle">Great moving!</h1>
+  <div class="count" id="doneCount"></div>
+  <div class="row">
+    <button id="btnAgain" class="btn wide green">Play again</button>
+    <button id="btnHome" class="btn wide">Pick a game</button>
+  </div>
+</section>
+
+<!-- FOR GROWN-UPS -->
+<div id="grownups" hidden>
+  <div class="panel">
+    <h2>For grown-ups</h2>
+    <ul>
+      <li><b>Set up:</b> prop the device up at about table height, and have the players stand two or three big steps back, so the whole body fits on screen.</li>
+      <li><b>Several kids can play at once.</b> Any movement in the right place counts.</li>
+      <li><b>Moves:</b> step into the blue or pink box for left and right, reach or jump into the yellow box at the top, and squat or touch the floor to duck.</li>
+      <li><b>Privacy:</b> the camera picture is compared with the one before it, on this device, to find movement. Nothing is recorded, saved or sent.</li>
+      <li><b>No camera?</b> The game still works with on-screen buttons or the arrow keys.</li>
+    </ul>
+    <p><b>How easily moves are noticed</b></p>
+    <div class="row" style="justify-content:flex-start">
+      <button class="chip" data-sens="0.7">Easier</button>
+      <button class="chip on" data-sens="1">Normal</button>
+      <button class="chip" data-sens="1.45">Harder</button>
+    </div>
+    <p style="font-size:14px;color:#64748b">Pick Easier if moves are being missed, for example in a dim room. Pick Harder if moves count when nobody moved, for example with a busy background.</p>
+    <div class="row" style="justify-content:flex-start;margin-top:10px">
+      <button id="btnTry" class="btn wide" style="font-size:18px;padding:12px 20px;background:#e0e7ff">Try the camera</button>
+      <button id="btnGrownClose" class="btn wide green" style="font-size:18px;padding:12px 20px">Close</button>
+    </div>
+  </div>
+</div>
+<div id="dbg" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  var QUERY = window.location.search;
+  var FAST = /[?&]fast/.test(QUERY);     // short games, for testing
+  var DEBUG = /[?&]debug/.test(QUERY);   // shows what the camera sees as numbers
+
+  // =====================================================================
+  // 3. MOTION - which way is the player moving?
+  // =====================================================================
+  // Each camera picture is shrunk to a tiny grey picture and compared with the
+  // one before it. A dot that changed a lot is "moving". Where the moving dots
+  // are tells us the move:
+  //   left / right   lots of movement in the left or right box
+  //   up             movement in the box above the head, or everything sliding up
+  //   down           everything sliding down, or movement by the floor
+  //   dance          lots of movement all over
+  //   freeze         almost none
+  var Motion = (function () {
+    var W = 96, H = 72, N = W * H;
+    var LEFT_X = Math.floor(W * 0.26), RIGHT_X = Math.ceil(W * 0.74), TOP_Y = Math.floor(H * 0.2), BOTTOM_Y = Math.ceil(H * 0.78), HALF_Y = H / 2;
+    var canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d', { willReadFrequently: true });
+    var grey = new Uint8Array(N), before = new Uint8Array(N), hasBefore = false, meanBefore = 0;
+    var video = null, lastAt = 0, sensitivity = 1;
+
+    // How much of each area is moving right now, smoothed a little (0 = none, 1 = all of it).
+    var z = { all: 0, left: 0, right: 0, top: 0, bottom: 0, high: 0, low: 0 };
+    var trail = [];              // where the middle of the movement has been lately: [time, x, y]
+    var driftX = 0, driftY = 0;  // how far that middle has slid in the last moment: up for a jump, down for a duck
+
+    function reset() {
+      hasBefore = false; trail = []; driftX = driftY = 0;
+      for (var k in z) z[k] = 0;
+    }
+
+    /** Look at the camera now. Call often; it only works about 15 times a second. */
+    function update(now) {
+      if (!video || video.readyState < 2 || !video.videoWidth) return false;
+      if (now - lastAt < 62) return false;
+      var dt = Math.min(250, now - lastAt);
+      lastAt = now;
+
+      // Use the same part of the picture that is on screen (it is cropped to fill), flipped like a mirror.
+      var vw = video.videoWidth, vh = video.videoHeight, sw = vw, sh = vh;
+      var screen = (video.clientWidth || vw) / (video.clientHeight || vh);
+      if (vw / vh > screen) sw = vh * screen; else sh = vw / screen;
+      ctx.save();
+      ctx.translate(W, 0); ctx.scale(-1, 1);
+      ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, W, H);
+      ctx.restore();
+      var px = ctx.getImageData(0, 0, W, H).data, i, p, sum = 0;
+      for (i = 0, p = 0; i < N; i++, p += 4) { grey[i] = (px[p] * 3 + px[p + 1] * 6 + px[p + 2]) / 10; sum += grey[i]; }
+      var mean = sum / N;
+
+      if (hasBefore) {
+        // Cameras brighten and darken the whole picture by themselves. Take that out first.
+        var shift = mean - meanBefore, limit = 24 * sensitivity;
+        var all = 0, left = 0, right = 0, top = 0, bottom = 0, high = 0, sx = 0, sy = 0, x, y, d;
+        for (y = 0, i = 0; y < H; y++) {
+          for (x = 0; x < W; x++, i++) {
+            d = grey[i] - before[i] - shift;
+            if (d < 0) d = -d;
+            if (d < limit) continue;
+            all++; sx += x; sy += y;
+            if (x < LEFT_X) left++; else if (x >= RIGHT_X) right++;
+            if (y < TOP_Y) top++; else if (y >= BOTTOM_Y) bottom++;
+            if (y < HALF_Y) high++;
+          }
+        }
+        var a = Math.min(1, dt / 160); // smoothing: about a sixth of a second
+        z.all += (all / N - z.all) * a;
+        z.left += (left / (LEFT_X * H) - z.left) * a;
+        z.right += (right / ((W - RIGHT_X) * H) - z.right) * a;
+        z.top += (top / (W * TOP_Y) - z.top) * a;
+        z.bottom += (bottom / (W * (H - BOTTOM_Y)) - z.bottom) * a;
+        z.high += (high / (N / 2) - z.high) * a;
+        z.low += ((all - high) / (N / 2) - z.low) * a;
+
+        // Follow the middle of the movement to see which way it slides.
+        // (Watched over most of a second: a squat is slower than a jump, and needs that long to show.)
+        if (all > N * 0.008) trail.push([now, sx / all / W, sy / all / H]);
+        while (trail.length && now - trail[0][0] > 700) trail.shift();
+        if (trail.length >= 3 && now - trail[trail.length - 1][0] < 200) {
+          driftX = trail[trail.length - 1][1] - trail[0][1];
+          driftY = trail[trail.length - 1][2] - trail[0][2];
+        } else { driftX = driftY = 0; }
+      }
+      var swap = before; before = grey; grey = swap;
+      meanBefore = mean; hasBefore = true;
+      return true;
+    }
+
+    var BOX = 0.07;      // a box counts as "moved into" when this much of it is moving
+    var TOP_BOX = 0.022; // the top box is wide and normally empty, so a little movement there is enough
+    var SLIDE = 0.09;    // the middle of the movement sliding this far (as a share of the picture) counts as a move
+    var SOME = 0.008;    // a slide only counts while at least this much of the picture is moving
+
+    /** Is this move happening right now? */
+    function doing(move) {
+      var s = sensitivity;
+      if (move === 'left') return (z.left > BOX * s && z.left > z.right * 1.6) || (driftX < -SLIDE * 1.4 * s && z.all > SOME);
+      if (move === 'right') return (z.right > BOX * s && z.right > z.left * 1.6) || (driftX > SLIDE * 1.4 * s && z.all > SOME);
+      var rising = driftY < -SLIDE * s && z.all > SOME;
+      var dropping = driftY > SLIDE * s && z.all > SOME;
+      if (move === 'up') return z.top > TOP_BOX * s || rising;
+      if (move === 'down') return z.top < TOP_BOX * s * 0.6 && (dropping || (z.bottom > BOX * 1.6 * s && z.low > z.high * 2.5));
+      if (move === 'dance') return z.all > 0.045 * s;
+      if (move === 'freeze') return z.all < 0.007 / Math.max(0.8, s);
+      if (move === 'any') return z.all > 0.02 * s;
+      return false;
+    }
+
+    return {
+      update: update, doing: doing, reset: reset, levels: z,
+      drift: function () { return [driftX, driftY]; },
+      attach: function (v) { video = v; reset(); },
+      detach: function () { video = null; },
+      setSensitivity: function (s) { sensitivity = s; },
+    };
+  })();
+
+  // =====================================================================
+  // The camera
+  // =====================================================================
+  var Camera = {
+    on: false, stream: null,
+    start: function () {
+      var self = this, video = $('cam');
+      if (self.on) return Promise.resolve(true);
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.resolve(false);
+      return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } })
+        .then(function (stream) {
+          self.stream = stream;
+          video.srcObject = stream;
+          return video.play().catch(function () { /* it plays once it can */ });
+        }).then(function () {
+          self.on = true;
+          Motion.attach(video);
+          return true;
+        }).catch(function () { return false; }); // no camera, or the answer was no: play with buttons instead
+    },
+    stop: function () {
+      if (this.stream) this.stream.getTracks().forEach(function (t) { t.stop(); });
+      this.stream = null; this.on = false;
+      $('cam').srcObject = null;
+      Motion.detach();
+    },
+  };
+
+  // =====================================================================
+  // 4. SOUND - voice, effects and a little music loop
+  // =====================================================================
+  var Sound = (function () {
+    var ac = null, muted = false, musicTimer = null, musicGain = null, step = 0;
+    try { muted = localStorage.getItem('bb_muted') === '1'; } catch (e) { /* default: on */ }
+
+    function audio() {
+      if (muted) return null;
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ac) { try { ac = new AC(); } catch (e) { return null; } }
+      if (ac.state === 'suspended') ac.resume();
+      return ac;
+    }
+    function tone(type, from, to, start, length, volume, out) {
+      var a = audio();
+      if (!a) return;
+      var t = a.currentTime + start, osc = a.createOscillator(), gain = a.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, t);
+      if (to !== from) osc.frequency.exponentialRampToValueAtTime(to, t + length);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(volume, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+      osc.connect(gain).connect(out || a.destination);
+      osc.start(t); osc.stop(t + length + 0.05);
+    }
+
+    // A bouncy eight-step loop: bass on every step, a tune on top, a thump on the beat.
+    var BASS = [131, 131, 196, 196, 220, 220, 175, 175];
+    var TUNE = [523, 659, 784, 659, 880, 784, 698, 587];
+    function tick() {
+      var a = audio();
+      if (!a || !musicGain) return;
+      var i = step++ % 8;
+      tone('triangle', BASS[i], BASS[i], 0, 0.2, 0.5, musicGain);
+      tone('square', TUNE[i], TUNE[i], 0, 0.13, 0.13, musicGain);
+      if (i % 2 === 0) tone('sine', 150, 50, 0, 0.14, 0.9, musicGain);
+    }
+
+    function speak(text) {
+      if (muted || !('speechSynthesis' in window) || !text) return;
+      try {
+        window.speechSynthesis.cancel();
+        var u = new SpeechSynthesisUtterance(text);
+        u.lang = 'en-US'; u.rate = 1.05; u.pitch = 1.2;
+        window.speechSynthesis.speak(u);
+      } catch (e) { /* the words are on screen too */ }
+    }
+
+    return {
+      unlock: function () { audio(); },
+      say: speak,
+      yes: function () { tone('triangle', 660, 660, 0, 0.12, 0.25); tone('triangle', 990, 990, 0.1, 0.2, 0.25); },
+      miss: function () { tone('sine', 330, 220, 0, 0.25, 0.18); },
+      beep: function (high) { tone('square', high ? 880 : 440, high ? 880 : 440, 0, high ? 0.4 : 0.15, 0.12); },
+      fanfare: function () { [523, 659, 784, 1047, 784, 1047].forEach(function (f, i) { tone('triangle', f, f, i * 0.13, 0.35, 0.22); }); },
+      stopChord: function () { tone('sawtooth', 300, 80, 0, 0.5, 0.2); },
+      music: function (on) {
+        clearInterval(musicTimer); musicTimer = null;
+        var a = audio();
+        if (musicGain && a) { try { musicGain.gain.setTargetAtTime(0.0001, a.currentTime, 0.05); } catch (e) { /* already quiet */ } }
+        musicGain = null;
+        if (!on || !a) return;
+        musicGain = a.createGain();
+        musicGain.gain.value = 0.2;
+        musicGain.connect(a.destination);
+        step = 0; tick();
+        musicTimer = setInterval(tick, 235);
+      },
+      get muted() { return muted; },
+      toggle: function () {
+        muted = !muted;
+        try { localStorage.setItem('bb_muted', muted ? '1' : '0'); } catch (e) { /* not remembered */ }
+        if (muted) { this.music(false); try { window.speechSynthesis.cancel(); } catch (e) { /* nothing playing */ } }
+        return muted;
+      },
+    };
+  })();
+
+  // =====================================================================
+  // 5. GAMES
+  // =====================================================================
+  var ARROW = { left: 'M14 4 6 12l8 8v-5h5V9h-5z', right: 'M10 4l8 8-8 8v-5H5V9h5z', up: 'M4 14l8-8 8 8h-5v5H9v-5z', down: 'M4 10l8 8 8-8h-5V5H9v5z' };
+  function arrowIcon(move, colour) { return '<svg viewBox="0 0 24 24"><path d="' + ARROW[move] + '" fill="' + colour + '" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>'; }
+
+  var MOVES = {
+    left:   { word: 'LEFT!',   say: 'Left!',   zone: 'left',   colour: '#38bdf8', hold: 130 },
+    right:  { word: 'RIGHT!',  say: 'Right!',  zone: 'right',  colour: '#f472b6', hold: 130 },
+    up:     { word: 'JUMP!',   say: 'Jump!',   zone: 'top',    colour: '#facc15', hold: 70 },
+    down:   { word: 'DUCK!',   say: 'Duck!',   zone: 'bottom', colour: '#4ade80', hold: 70 },
+    dance:  { word: 'DANCE!',  say: 'Dance!',  icon: '🕺', hold: 1400, meter: true },
+    freeze: { word: 'FREEZE!', say: 'Freeze!', icon: '🧊', hold: 1500, meter: true, grace: 600 },
+  };
+  var PRAISE = ['YES!', 'WOW!', 'NICE!', 'BOOM!', 'GOT IT!', 'SUPER!', 'ZOOM!'];
+
+  // Each question: [picture, name, what to do if you pick it], twice.
+  var QUESTIONS = [
+    ['🦖', 'T-Rex', 'Stomp like a T-Rex!', '🦈', 'Shark', 'Swim like a shark!'],
+    ['🚒', 'Fire truck', 'Spray the fire hose!', '🚓', 'Police car', 'Spin like a siren!'],
+    ['🚀', 'Rocket', 'Blast off! Jump up high!', '🚂', 'Train', 'Chug your arms like a train!'],
+    ['🐸', 'Frog', 'Hop like a frog!', '🐒', 'Monkey', 'Swing like a monkey!'],
+    ['🍕', 'Pizza', 'Toss the pizza dough!', '🍦', 'Ice cream', 'Lick a giant ice cream!'],
+    ['🦁', 'Lion', 'Roar and pounce!', '🐘', 'Elephant', 'Swing your trunk!'],
+    ['⚽', 'Soccer', 'Kick the ball!', '🏀', 'Basketball', 'Dribble and shoot!'],
+    ['🏖️', 'Beach', 'Dig a big hole!', '⛄', 'Snow', 'Throw snowballs!'],
+    ['🤖', 'Robot', 'Dance like a robot!', '👽', 'Alien', 'Wiggle like an alien!'],
+    ['🚜', 'Tractor', 'Drive the bumpy tractor!', '🚁', 'Helicopter', 'Spin your blades!'],
+    ['🦅', 'Fly', 'Flap your wings!', '🧜', 'Breathe underwater', 'Swim, swim, swim!'],
+    ['🦕', 'Long neck', 'Stretch up tall!', '🦀', 'Crab', 'Walk sideways like a crab!'],
+    ['🥁', 'Drums', 'Bang the drums!', '🎸', 'Guitar', 'Rock out on guitar!'],
+    ['🐶', 'Puppy', 'Wag your tail!', '🐱', 'Kitten', 'Pounce like a kitten!'],
+    ['🏎️', 'Race car', 'Zoom around the track!', '🚚', 'Monster truck', 'Crush the cars!'],
+    ['🧗', 'Climb a mountain', 'Climb, climb, climb!', '🏊', 'Swim an ocean', 'Swim as fast as you can!'],
+    ['🦸', 'Super strong', 'Lift something heavy!', '⚡', 'Super fast', 'Run on the spot!'],
+    ['🌋', 'Volcano', 'Erupt! Jump and shake!', '🌪️', 'Tornado', 'Spin around!'],
+    ['🐻', 'Bear', 'Stomp like a bear!', '🐧', 'Penguin', 'Waddle like a penguin!'],
+    ['🎂', 'Cake', 'Blow out the candles!', '🍿', 'Popcorn', 'Pop like popcorn!'],
+  ];
+
+  function pickOne(list, not) {
+    var item;
+    do { item = list[Math.floor(Math.random() * list.length)]; } while (list.length > 1 && item === not);
+    return item;
+  }
+
+  var game = null;        // the game being played
+  var seconds = 120;      // how long a game lasts
+  var pressed = null;     // a move made with a button or key (for playing without a camera)
+
+  function showPrompt(icon, word, sub, meter) {
+    $('pIcon').innerHTML = icon || '';
+    $('pWord').textContent = word || '';
+    $('pSub').textContent = sub || '';
+    $('pMeter').hidden = !meter;
+    $('pMeter').firstElementChild.style.width = '0%';
+    var el = $('prompt');
+    el.hidden = false;
+    el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+  }
+  function setMeter(share) { $('pMeter').firstElementChild.style.width = Math.max(0, Math.min(100, share * 100)) + '%'; }
+  function cheer(text, soft) {
+    var el = $('cheer');
+    el.textContent = text;
+    el.className = soft ? 'soft' : '';
+    void el.offsetWidth;
+    el.classList.add('go');
+  }
+  function zones(target, hit) {
+    Array.prototype.forEach.call(document.querySelectorAll('.zone'), function (el) {
+      var name = el.getAttribute('data-zone');
+      el.classList.toggle('show', target !== undefined);
+      el.classList.toggle('target', name === target);
+      el.classList.toggle('hit', name === hit);
+    });
+  }
+  function addStar(n) {
+    game.score += n === undefined ? 1 : n;
+    $('score').textContent = game.score;
+  }
+
+  /** Is the player doing this move? With no camera, buttons and keys stand in. */
+  function doing(move) {
+    if (Camera.on) return Motion.doing(move);
+    if (pressed === move || (pressed === 'did' && (move === 'dance' || move === 'freeze' || move === 'any'))) { return true; }
+    return false;
+  }
+
+  // ---- Follow the Arrows ------------------------------------------------
+  var Arrows = {
+    start: function () {
+      this.phase = 'gap'; this.until = 0; this.last = null; this.held = 0; this.asked = 0;
+    },
+    next: function (now, played) {
+      var roll = Math.random(), move;
+      if (roll < 0.14) move = 'freeze';
+      else if (roll < 0.3) move = 'dance';
+      else move = pickOne(['left', 'right', 'up', 'down'], this.last);
+      if (move === this.last) move = pickOne(['left', 'right', 'up', 'down'], this.last);
+      this.last = move; this.move = move; this.held = 0; this.asked++;
+      var m = MOVES[move];
+      // Plenty of time at first, a little less as the game goes on.
+      this.window = (m.meter ? 4200 : 4000 - 1300 * Math.min(1, played / (seconds * 1000))) * (FAST ? 0.6 : 1);
+      this.began = now; this.until = now + this.window; this.phase = 'ask';
+      showPrompt(m.icon || arrowIcon(move, m.colour), m.word, '', m.meter);
+      $('prompt').setAttribute('data-move', move);
+      zones(m.zone || null);
+      Sound.say(m.say);
+      if (move === 'freeze') Sound.music(false); else if (!musicOn()) Sound.music(true);
+    },
+    update: function (now, dt, played) {
+      if (this.phase === 'gap') { if (now >= this.until) this.next(now, played); return; }
+      var m = MOVES[this.move], on = doing(this.move) && now - this.began >= (m.grace || 0);
+      if (this.move === 'freeze') this.held = on ? this.held + dt : 0;       // must stay still without a break
+      else if (m.meter) this.held += on ? dt : 0;                             // dancing adds up
+      else this.held = on ? this.held + dt : Math.max(0, this.held - dt);
+      if (m.meter) setMeter(this.held / m.hold);
+      if (this.held >= m.hold || (!Camera.on && on)) {
+        addStar();
+        zones(m.zone || null, m.zone);
+        cheer(pickOne(PRAISE)); Sound.yes();
+        this.rest(now, 750);
+      } else if (now >= this.until) {
+        cheer(this.move === 'freeze' ? 'I saw a wiggle!' : 'Next one!', true); Sound.miss();
+        this.rest(now, 650);
+      }
+    },
+    rest: function (now, ms) {
+      this.phase = 'gap'; this.until = now + (FAST ? ms * 0.4 : ms); pressed = null;
+      $('prompt').hidden = true;
+      setTimeout(function () { if (game && game.mode === Arrows && Arrows.phase === 'gap') zones(null); }, 300);
+    },
+    total: function () { return this.asked; },
+  };
+
+  // ---- This or That -------------------------------------------------------
+  var Pick = {
+    start: function () {
+      this.pool = QUESTIONS.slice().sort(function () { return Math.random() - 0.5; });
+      this.phase = 'gap'; this.until = 0; this.asked = 0;
+    },
+    card: function (el, picture, name) {
+      el.hidden = false; el.className = el.className.replace(/ (won|lost)/g, '');
+      el.querySelector('.em').textContent = picture;
+      el.querySelector('.nm').textContent = name;
+      el.querySelector('.bar i').style.width = '0%';
+    },
+    ask: function (now) {
+      var q = this.q = this.pool[this.asked % this.pool.length];
+      this.asked++;
+      this.a = 0; this.b = 0;
+      this.card($('pickA'), q[0], q[1]); this.card($('pickB'), q[3], q[4]);
+      showPrompt('🤔', 'OR', 'Run to your side!', false);
+      zones(null);
+      Sound.music(true);
+      Sound.say(q[1] + ', or ' + q[4] + '? Run to your side!');
+      this.phase = 'vote'; this.until = now + (FAST ? 1500 : 5500);
+    },
+    update: function (now, dt) {
+      if (this.phase === 'gap') { if (now >= this.until) this.ask(now); return; }
+      if (this.phase === 'vote') {
+        // Whichever side has had more movement by the end wins.
+        if (Camera.on) { this.a += Motion.levels.left * dt; this.b += Motion.levels.right * dt; }
+        else if (pressed === 'left') this.a += 1e6; else if (pressed === 'right') this.b += 1e6;
+        var most = Math.max(this.a, this.b, 60);
+        $('pickA').querySelector('.bar i').style.width = (this.a / most) * 100 + '%';
+        $('pickB').querySelector('.bar i').style.width = (this.b / most) * 100 + '%';
+        if (now >= this.until || this.a >= 1e6 || this.b >= 1e6) this.decide(now);
+        return;
+      }
+      if (this.phase === 'do') {
+        if (doing('any')) this.moved += dt;
+        setMeter(this.moved / this.need);
+        if (this.moved >= this.need && !this.done) { this.done = true; addStar(); cheer(pickOne(PRAISE)); Sound.yes(); if (!Camera.on) this.until = now + 500; }
+        if (now >= this.until) {
+          if (!this.done) { cheer('Next one!', true); }
+          $('pickA').hidden = $('pickB').hidden = true; $('prompt').hidden = true;
+          this.phase = 'gap'; this.until = now + (FAST ? 200 : 700); pressed = null;
+        }
+      }
+    },
+    decide: function (now) {
+      var q = this.q, nobody = this.a + this.b < 12;
+      var pickedA = nobody ? Math.random() < 0.5 : this.a >= this.b;
+      $('pickA').classList.add(pickedA ? 'won' : 'lost'); $('pickB').classList.add(pickedA ? 'lost' : 'won');
+      var name = pickedA ? q[1] : q[4], action = pickedA ? q[2] : q[5];
+      showPrompt(pickedA ? q[0] : q[3], name.toUpperCase() + '!', action, true);
+      Sound.say((nobody ? "I'll pick. " : '') + name + '! ' + action);
+      this.phase = 'do'; this.moved = 0; this.done = false; pressed = null;
+      this.need = FAST ? 500 : 2600;
+      this.until = now + (FAST ? 1800 : 6500);
+    },
+    total: function () { return this.asked; },
+  };
+
+  // ---- Freeze Dance --------------------------------------------------------
+  var Freeze = {
+    start: function () { this.phase = 'gap'; this.until = 0; this.rounds = 0; },
+    dance: function (now) {
+      this.phase = 'dance'; this.moved = 0; this.length = FAST ? 1500 : 6000 + Math.random() * 5500;
+      this.began = now; this.until = now + this.length;
+      showPrompt('🕺', 'DANCE!', 'Keep moving until the music stops!', true);
+      zones(null); Sound.music(true); Sound.say('Dance!');
+    },
+    freeze: function (now) {
+      this.phase = 'freeze'; this.wiggled = false; this.rounds++;
+      this.began = now; this.until = now + (FAST ? 1200 : 3600);
+      showPrompt('🧊', 'FREEZE!', 'Still as a statue!', false);
+      Sound.music(false); Sound.stopChord(); Sound.say('Freeze!');
+    },
+    update: function (now, dt) {
+      if (this.phase === 'gap') { if (now >= this.until) this.dance(now); return; }
+      if (this.phase === 'dance') {
+        if (doing('dance') || (!Camera.on)) this.moved += dt;
+        setMeter(this.moved / (this.length * 0.55));
+        if (now >= this.until) {
+          if (this.moved >= this.length * 0.55) { addStar(); Sound.yes(); }
+          this.freeze(now);
+        }
+        return;
+      }
+      // Frozen: a moment to stop, then any real movement is a wiggle.
+      if (Camera.on && now - this.began > 700 && Motion.levels.all > 0.02 && !this.wiggled) {
+        this.wiggled = true; cheer('I saw a wiggle!', true); Sound.miss();
+      }
+      if (now >= this.until) {
+        if (!this.wiggled) { addStar(); cheer(pickOne(['FROZEN!', 'ICE COLD!', 'STATUE!'])); Sound.yes(); }
+        $('prompt').hidden = true;
+        this.phase = 'gap'; this.until = now + (FAST ? 200 : 900);
+      }
+    },
+    total: function () { return this.rounds * 2; },
+  };
+
+  var MODES = { arrows: Arrows, pick: Pick, freeze: Freeze };
+  var musicPlaying = false;
+  function musicOn() { return musicPlaying; }
+  (function () { var real = Sound.music; Sound.music = function (on) { musicPlaying = !!on && !Sound.muted; real.call(Sound, on); }; })();
+
+  // =====================================================================
+  // 6. SCREENS
+  // =====================================================================
+  var loop = null, lastFrame = 0, modeName = 'arrows';
+
+  function show(name) {
+    ['home', 'ready', 'play', 'done'].forEach(function (id) { $(id).hidden = id !== name; });
+    document.body.classList.toggle('at-home', name === 'home');
+    document.body.classList.toggle('no-cam', !Camera.on);
+  }
+
+  function bests() {
+    var all = {};
+    try { all = JSON.parse(localStorage.getItem('bb_best')) || {}; } catch (e) { /* none yet */ }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-best]'), function (el) {
+      var n = all[el.getAttribute('data-best')];
+      el.textContent = n ? 'Best: ⭐ ' + n : '';
+    });
+    return all;
+  }
+
+  function goHome() {
+    cancelAnimationFrame(loop); loop = null; game = null;
+    Sound.music(false);
+    try { window.speechSynthesis.cancel(); } catch (e) { /* nothing playing */ }
+    Camera.stop();
+    zones(undefined);
+    bests();
+    show('home');
+  }
+
+  /** A game was picked: turn the camera on, line the players up, count down, go. */
+  function begin(name) {
+    modeName = name;
+    Sound.unlock();
+    Camera.start().then(function (ok) {
+      show('ready');
+      $('count').hidden = true;
+      zones(null);
+      if (!ok) {
+        $('readyText').textContent = 'No camera? No problem!';
+        $('readyHint').textContent = 'Do the move, then tap the button.';
+        return setTimeout(countdown, FAST ? 100 : 1800);
+      }
+      $('readyText').textContent = 'Stand in the middle!';
+      $('readyHint').textContent = 'Step back until your head is under the yellow box.';
+      Sound.say('Stand in the middle, where I can see you!');
+      // Ready when someone is moving in the middle and the side and top boxes are clear.
+      // Never wait long: small kids do not stand still.
+      var began = performance.now(), good = 0, last = began;
+      (function wait(now) {
+        if ($('ready').hidden) return;
+        Motion.update(now);
+        var L = Motion.levels, clear = L.left < 0.05 && L.right < 0.05 && L.top < 0.04;
+        good = clear && L.all > 0.004 ? good + (now - last) : 0;
+        last = now;
+        debug();
+        if (good > 1100 || now - began > (FAST ? 600 : 7000)) return countdown();
+        requestAnimationFrame(wait);
+      })(began);
+    });
+  }
+
+  function countdown() {
+    var n = 3, el = $('count');
+    $('readyText').textContent = 'Get ready!';
+    $('readyHint').textContent = '';
+    (function tick() {
+      if ($('ready').hidden) return;
+      if (n === 0) return play();
+      el.hidden = false; el.textContent = n;
+      el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+      Sound.beep(false);
+      n--;
+      setTimeout(tick, FAST ? 120 : 850);
+    })();
+  }
+
+  function play() {
+    var mode = MODES[modeName];
+    game = { mode: mode, score: 0, began: performance.now(), length: (FAST ? 9 : seconds) * 1000 };
+    pressed = null;
+    $('score').textContent = '0';
+    $('prompt').hidden = true; $('pickA').hidden = $('pickB').hidden = true;
+    $('pad').hidden = Camera.on;
+    Array.prototype.forEach.call($('pad').children, function (b) {
+      var move = b.getAttribute('data-move');
+      b.hidden = modeName === 'freeze' || (modeName === 'pick' && (move === 'up' || move === 'down'));
+    });
+    show('play');
+    Sound.beep(true);
+    Motion.reset();
+    mode.start();
+    lastFrame = performance.now();
+    loop = requestAnimationFrame(frame);
+  }
+
+  function frame(now) {
+    if (!game) return;
+    loop = requestAnimationFrame(frame);
+    var dt = Math.min(100, now - lastFrame);
+    lastFrame = now;
+    if (Camera.on) Motion.update(now);
+    var played = now - game.began;
+    $('timeFill').style.width = Math.min(100, (played / game.length) * 100) + '%';
+    // Time is up: let the move in progress finish first.
+    if (played >= game.length && game.mode.phase === 'gap') return finish();
+    game.mode.update(now, dt, played);
+    debug();
+  }
+
+  function finish() {
+    cancelAnimationFrame(loop); loop = null;
+    var score = game.score, total = Math.max(1, game.mode.total());
+    game = null;
+    Sound.music(false);
+    zones(undefined);
+    var all = bests();
+    if (!FAST && score > (all[modeName] || 0)) {
+      all[modeName] = score;
+      try { localStorage.setItem('bb_best', JSON.stringify(all)); } catch (e) { /* not remembered */ }
+    }
+    var share = score / total;
+    $('doneStars').textContent = share > 0.8 ? '⭐⭐⭐' : share > 0.45 ? '⭐⭐' : '⭐';
+    $('doneTitle').textContent = share > 0.8 ? 'Amazing moving!' : share > 0.45 ? 'Great moving!' : 'Good try! Go again?';
+    $('doneCount').textContent = '⭐ ' + score;
+    $('done').setAttribute('data-score', score);
+    show('done');
+    Sound.fanfare();
+    Sound.say($('doneTitle').textContent + ' You got ' + score + (score === 1 ? ' star!' : ' stars!'));
+  }
+
+  function debug() {
+    if (!DEBUG) return;
+    var L = Motion.levels, d = Motion.drift(), f = function (n) { return (n * 100).toFixed(1).padStart(5); };
+    $('dbg').hidden = false;
+    $('dbg').textContent = 'all ' + f(L.all) + '  left ' + f(L.left) + '  right ' + f(L.right) + '  top ' + f(L.top) + '  bottom ' + f(L.bottom) +
+      '\nslide x ' + f(d[0]) + ' y ' + f(d[1]) + '   doing: ' + ['left', 'right', 'up', 'down', 'dance', 'freeze'].filter(Motion.doing).join(' ');
+  }
+
+  // ---- buttons ---------------------------------------------------------------
+  Array.prototype.forEach.call(document.querySelectorAll('.mode'), function (b) {
+    b.addEventListener('click', function () { begin(b.getAttribute('data-mode')); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-len]'), function (b) {
+    b.addEventListener('click', function () {
+      seconds = Number(b.getAttribute('data-len'));
+      Array.prototype.forEach.call(document.querySelectorAll('[data-len]'), function (o) { o.classList.toggle('on', o === b); });
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-sens]'), function (b) {
+    b.addEventListener('click', function () {
+      Motion.setSensitivity(Number(b.getAttribute('data-sens')));
+      try { localStorage.setItem('bb_sens', b.getAttribute('data-sens')); } catch (e) { /* not remembered */ }
+      Array.prototype.forEach.call(document.querySelectorAll('[data-sens]'), function (o) { o.classList.toggle('on', o === b); });
+    });
+  });
+  try {
+    var savedSens = localStorage.getItem('bb_sens');
+    var savedBtn = savedSens && document.querySelector('[data-sens="' + savedSens + '"]');
+    if (savedBtn) savedBtn.click();
+  } catch (e) { /* default */ }
+
+  Array.prototype.forEach.call($('pad').children, function (b) {
+    b.addEventListener('pointerdown', function () { pressed = b.getAttribute('data-move'); });
+  });
+  $('pickA').addEventListener('click', function () { if (!Camera.on) pressed = 'left'; });
+  $('pickB').addEventListener('click', function () { if (!Camera.on) pressed = 'right'; });
+  document.addEventListener('keydown', function (e) {
+    var map = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'did', Enter: 'did' };
+    if (game && map[e.key]) { pressed = map[e.key]; e.preventDefault(); }
+  });
+
+  $('btnQuit').addEventListener('click', goHome);
+  $('btnHome').addEventListener('click', goHome);
+  $('btnAgain').addEventListener('click', function () { begin(modeName); });
+  $('btnGrown').addEventListener('click', function () { $('grownups').hidden = false; });
+  $('btnGrownClose').addEventListener('click', function () { $('grownups').hidden = true; });
+  // "Try the camera": the Follow the Arrows game with the numbers showing, so a grown-up can check the set-up.
+  $('btnTry').addEventListener('click', function () { $('grownups').hidden = true; DEBUG = true; begin('arrows'); });
+
+  function soundIcon() { $('btnSound').textContent = Sound.muted ? '🔇' : '🔊'; }
+  $('btnSound').addEventListener('click', function () { Sound.toggle(); soundIcon(); });
+  soundIcon();
+
+  var root = document.documentElement, enterFull = root.requestFullscreen || root.webkitRequestFullscreen, leaveFull = document.exitFullscreen || document.webkitExitFullscreen;
+  if (enterFull && leaveFull && !(window.matchMedia && window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches)) {
+    $('btnFull').hidden = false;
+    $('btnFull').addEventListener('click', function () {
+      try {
+        if (document.fullscreenElement || document.webkitFullscreenElement) leaveFull.call(document);
+        else { var asked = enterFull.call(root); if (asked && asked.catch) asked.catch(function () {}); }
+      } catch (e) { /* not allowed here */ }
+    });
+  }
+
+  // Leaving the tab turns the camera off.
+  document.addEventListener('visibilitychange', function () { if (document.hidden && (game || !$('ready').hidden)) goHome(); });
+
+  bests();
+  show('home');
+
+  // For the automated tests.
+  window.BrainBreak = { Motion: Motion, Camera: Camera, game: function () { return game; }, modeName: function () { return modeName; } };
+})();
+</script>
+</body>
+</html>

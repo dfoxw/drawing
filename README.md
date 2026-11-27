@@ -224,3 +224,21 @@ A third test checks family sync with three browsers acting as three devices: upl
 ```bash
 node tests/sync-e2e.js
 ```
+
+## Brain Break
+
+`brain-break.html` is a separate game in one file. It is not part of Draw & Color and shares nothing with it.
+
+The players stand back from the device and move their whole bodies: step left, step right, jump, duck, dance and freeze. The camera watches which way they move. There are three games: Follow the Arrows, This or That, and Freeze Dance. Several kids can play at once.
+
+- **The camera picture never leaves the device.** Each picture is compared with the one before it to find movement. Nothing is recorded, saved or sent.
+- **Nothing is downloaded.** The movement detection, the voice, the sounds and the music are all in the file.
+- **It needs a secure address** to use the camera: the GitHub Pages address works, and so does opening the file in Chrome on a computer.
+- **With no camera** it still plays, using on-screen buttons or the arrow keys.
+- **For grown-ups** (the gear button): how easily moves are noticed, set-up tips, and a way to try the camera with the numbers showing.
+
+Its test plays all three games with buttons, then feeds the browser a made-up camera video of a figure that steps left and right, jumps, ducks, dances and freezes, and checks the game notices each move:
+
+```bash
+node tests/brain-break-e2e.js
+```
