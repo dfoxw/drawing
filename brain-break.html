@@ -21,7 +21,7 @@
     2. The page (HTML)
     3. MOTION    - turns camera pictures into "moving left / right / up / down / still"
     4. SOUND     - voice, sound effects and a little music loop, all made here
-    5. GAMES     - Follow the Arrows, This or That, Freeze Dance
+    5. GAMES     - Follow the Arrows, This or That, Freeze Dance, and World Run (a first-person 3D run)
     6. SCREENS   - home, get ready, playing, finished
 -->
 <style>
@@ -147,6 +147,36 @@
   .panel .chip { background: #e2e8f0; color: #1e293b; }
   .panel .chip.on { background: #4f46e5; color: #fff; }
   #dbg { position: absolute; left: 8px; bottom: 8px; z-index: 60; font: 12px/1.3 ui-monospace, monospace; background: rgba(0, 0, 0, .7); padding: 6px 8px; border-radius: 8px; white-space: pre; pointer-events: none; }
+
+  /* ---- world run: a first-person view, with the camera picture small in the corner ---- */
+  #view { position: absolute; top: 0; left: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; background: #000; }
+  body.running #shade { display: none; }
+  body.running #cam, #pip { left: calc(12px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); top: auto; width: 24vw; max-width: 250px; height: 18vw; max-height: 187px; border-radius: 16px; }
+  body.running #cam { z-index: 4; }
+  #pip { position: absolute; z-index: 5; border: 4px solid #fff; pointer-events: none; overflow: hidden; box-shadow: 0 4px 0 rgba(0, 0, 0, .25); }
+  #pip i { position: absolute; top: 20%; bottom: 0; width: 26%; opacity: .35; }
+  #pip i.l { left: 0; background: var(--left); } #pip i.r { right: 0; background: var(--right); }
+  #pip i.t { top: 0; left: 0; right: 0; width: auto; height: 20%; bottom: auto; background: var(--up); }
+  body.no-cam #pip { display: none; }
+  body.running .hud { padding-left: 76px; }
+  /* In a run the words sit higher and smaller, so the thing to jump or duck stays in view. */
+  body.running #prompt { top: 10%; }
+  body.running #prompt .icon { font-size: clamp(48px, 9vw, 96px); }
+  body.running #prompt .word { font-size: clamp(34px, 7vw, 76px); }
+
+  .feature { width: 100%; max-width: 980px; padding: 14px 22px; color: #fff; background: linear-gradient(135deg, #f97316, #ef4444); display: flex; align-items: center; gap: 18px; text-align: left; }
+  .feature .big { font-size: clamp(46px, 8vw, 80px); line-height: 1; }
+  .feature .name { font-size: clamp(22px, 3.6vw, 36px); }
+  .feature .how { font-size: clamp(13px, 1.8vw, 17px); font-weight: 700; opacity: .95; }
+  #runs { justify-content: center; gap: 18px; overflow-y: auto; }
+  .runs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; width: 100%; max-width: 1040px; }
+  .run { padding: 16px 8px 12px; color: var(--ink); background: #fff; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+  .run .big { font-size: clamp(44px, 7vw, 76px); line-height: 1.1; }
+  .run .name { font-size: clamp(15px, 2vw, 21px); }
+  .run .how { font-size: 12px; font-weight: 700; color: #64748b; }
+  .run .best { font-size: 13px; font-weight: 800; color: #b45309; min-height: 17px; }
+  @media (max-width: 760px) { .runs { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 460px; } }
+  #pad .go { width: auto; padding: 0 26px; font-size: 26px; background: #f97316; color: #fff; }
 </style>
 </head>
 <body class="at-home">
@@ -158,6 +188,9 @@
 <div class="zone zone-top" data-zone="top"></div>
 <div class="zone zone-bottom" data-zone="bottom"></div>
 
+<canvas id="view" hidden></canvas>
+<div id="pip" hidden><i class="l"></i><i class="r"></i><i class="t"></i></div>
+
 <!-- HOME -->
 <section id="home" class="screen">
   <div class="corner l"><button id="btnGrown" class="btn round" aria-label="For grown-ups">⚙️</button></div>
@@ -167,6 +200,7 @@
   </div>
   <h1>Brain Break!</h1>
   <p class="tag">Stand back, and move your whole body to play!</p>
+  <button id="btnRuns" class="btn feature"><span class="big">🏃‍♂️</span><span><span class="name">World Run</span><br><span class="how">Run on the spot to race through a 3D world. Jump, duck and dodge! Five worlds to pick from.</span></span></button>
   <div class="modes">
     <button class="btn mode" data-mode="arrows"><span class="big">🏃</span><span><span class="name">Follow the Arrows</span><br><span class="how">Jump, duck, left, right!</span><br><span class="best" data-best="arrows"></span></span></button>
     <button class="btn mode" data-mode="pick"><span class="big">🤔</span><span><span class="name">This or That</span><br><span class="how">Run to the side you like best!</span><br><span class="best" data-best="pick"></span></span></button>
@@ -179,6 +213,14 @@
     <button class="chip" data-len="180">3 minutes</button>
   </div>
   <p class="note">The camera is only used to see which way you move. The picture stays on this device and is never saved or sent anywhere.</p>
+</section>
+
+<!-- PICK A RUN -->
+<section id="runs" class="screen" hidden>
+  <div class="corner l"><button id="btnRunsBack" class="btn round" aria-label="Back">←</button></div>
+  <h1 style="font-size:clamp(34px,7vw,64px)">Pick a run!</h1>
+  <div class="runs" id="runList"></div>
+  <p class="note">Run on the spot to go forward. The faster you run, the faster you go!</p>
 </section>
 
 <!-- GET READY -->
@@ -210,6 +252,7 @@
     <button class="btn" data-move="up" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M4 14l8-8 8 8h-5v5H9v-5z" fill="currentColor"/></svg></button>
     <button class="btn" data-move="right" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M10 4l8 8-8 8v-5H5V9h5z" fill="currentColor"/></svg></button>
     <button class="btn did" data-move="did">I did it!</button>
+    <button class="btn go" data-move="run">Hold to run!</button>
   </div>
 </section>
 
@@ -532,6 +575,7 @@
   var game = null;        // the game being played
   var seconds = 120;      // how long a game lasts
   var pressed = null;     // a move made with a button or key (for playing without a camera)
+  var held = {};          // buttons and keys that are being held down right now
 
   function showPrompt(icon, word, sub, meter) {
     $('pIcon').innerHTML = icon || '';
@@ -567,6 +611,7 @@
   /** Is the player doing this move? With no camera, buttons and keys stand in. */
   function doing(move) {
     if (Camera.on) return Motion.doing(move);
+    if (held[move]) return true;
     if (pressed === move || (pressed === 'did' && (move === 'dance' || move === 'freeze' || move === 'any'))) { return true; }
     return false;
   }
@@ -717,7 +762,376 @@
     total: function () { return this.rounds * 2; },
   };
 
-  var MODES = { arrows: Arrows, pick: Pick, freeze: Freeze };
+  // ---- World Run ---------------------------------------------------------------
+  // A first-person run through a bright, friendly world, drawn the way early 3D
+  // games drew theirs: one thin slice of wall for every column of the screen.
+  // Running on the spot moves the player forward. Each run is a winding corridor
+  // with things to jump over, duck under and dodge, and stars to pick up.
+  var RUNS = [
+    { id: 'dino', name: 'Dino Canyon', icon: '🦖', about: 'Run with the dinosaurs!', wall: 'rock',
+      sky: ['#6ec6ff', '#ffe9b8'], floorA: [226, 176, 110], floorB: [205, 150, 84], fog: [255, 233, 184],
+      hurdle: '🌵', banner: '🌿', block: '🥚', friends: ['🦕', '🌴', '🦖', '🌋', '🌵'] },
+    { id: 'space', name: 'Space Station', icon: '🚀', about: 'Zoom through a space station!', wall: 'metal',
+      sky: ['#1a1d5c', '#5a4cc0'], floorA: [112, 124, 170], floorB: [88, 98, 146], fog: [108, 96, 200],
+      hurdle: '📦', banner: '💡', block: '🤖', friends: ['👽', '🌍', '🛸', '🌙', '🤖'] },
+    { id: 'candy', name: 'Candy Castle', icon: '🍭', about: 'Everything is made of sweets!', wall: 'candy',
+      sky: ['#ffb3de', '#fff3c4'], floorA: [255, 224, 138], floorB: [255, 198, 222], fog: [255, 238, 246],
+      hurdle: '🍩', banner: '🍬', block: '🎂', friends: ['🍭', '🍦', '🍪', '🍫', '🍓'] },
+    { id: 'sea', name: 'Deep Sea Tunnel', icon: '🐠', about: 'Splash along the sea floor!', wall: 'coral',
+      sky: ['#1b74c9', '#7fe0ff'], floorA: [246, 220, 154], floorB: [228, 196, 118], fog: [126, 208, 244],
+      hurdle: '🐚', banner: '🐙', block: '🐢', friends: ['🐠', '🐡', '🐳', '🐬', '🐟'] },
+    { id: 'city', name: 'Truck City', icon: '🚚', about: 'Race past the big trucks!', wall: 'brick',
+      sky: ['#7cc8ff', '#eaf7ff'], floorA: [158, 164, 172], floorB: [134, 141, 150], fog: [226, 239, 249],
+      hurdle: '🚧', banner: '🚦', block: '🚚', friends: ['🚒', '🚓', '🚜', '🚌', '🏠'] },
+  ];
+
+  var Runner = (function () {
+    var TEX = 64, FOV = 0.66, FOG_FAR = 11, MAX_SPEED = 3.2;
+    var view = $('view'), g = view.getContext('2d');
+    var RW = 256, RH = 144, UNIT = RW / (FOV * 2), zbuf = new Float32Array(RW);
+    var run = RUNS[0], skyFill = null;
+    var G = 96, grid = null, pts = [], sprites = [], obstacles = [], walls = {};
+    var pos = 0, speed = 0, lateral = 0, camZ = 0, idle = 0, hinting = false, finished = false, lastNow = 0;
+
+    function clamp(n, a, b) { return n < a ? a : n > b ? b : n; }
+    function paint(w, h, fn) { var c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d')); return c; }
+    function seeded(seed) { return function () { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; }
+
+    /* ---- pictures: walls, signs and things, all painted here ---- */
+
+    var WALLS = {
+      rock: function (c, v) {
+        c.fillStyle = '#d6a05e'; c.fillRect(0, 0, TEX, TEX);
+        c.fillStyle = '#b9803f';
+        for (var y = 0; y < TEX; y += 16) { c.fillRect(0, y, TEX, 2); for (var x = (y / 16 % 2) * 16; x < TEX; x += 32) c.fillRect(x, y, 2, 16); }
+        c.fillStyle = '#e8bd82'; for (var i = 0; i < 26; i++) c.fillRect((i * 37) % TEX, (i * 53) % TEX, 2, 2);
+        if (v === 2) { c.strokeStyle = '#fff6e0'; c.lineWidth = 3; c.beginPath(); for (var a = 0; a < 12; a += 0.3) c.lineTo(32 + Math.cos(a) * a * 1.6, 32 + Math.sin(a) * a * 1.6); c.stroke(); }
+        if (v === 3) { c.fillStyle = '#8a5a2b'; [[20, 44], [32, 30], [44, 16]].forEach(function (p) { c.beginPath(); c.arc(p[0], p[1], 5, 0, 7); c.fill(); for (var t = -1; t <= 1; t++) c.fillRect(p[0] + t * 4 - 1, p[1] - 9, 2, 4); }); }
+      },
+      metal: function (c, v) {
+        c.fillStyle = '#9fb0d8'; c.fillRect(0, 0, TEX, TEX);
+        c.strokeStyle = '#7387b8'; c.lineWidth = 2; c.strokeRect(1, 1, TEX - 2, TEX - 2); c.strokeRect(1, 1, TEX / 2 - 1, TEX - 2);
+        c.fillStyle = '#e8eeff'; [[5, 5], [59, 5], [5, 59], [59, 59], [27, 5], [37, 5], [27, 59], [37, 59]].forEach(function (p) { c.fillRect(p[0] - 1, p[1] - 1, 3, 3); });
+        if (v === 2) { c.fillStyle = '#141a55'; c.beginPath(); c.arc(32, 32, 19, 0, 7); c.fill(); c.strokeStyle = '#e8eeff'; c.lineWidth = 4; c.stroke();
+          c.fillStyle = '#fff'; [[24, 26], [38, 22], [42, 38], [28, 42], [33, 31]].forEach(function (p) { c.fillRect(p[0], p[1], 2, 2); }); }
+        if (v === 3) { c.fillStyle = '#5eead4'; c.fillRect(6, 28, 52, 8); c.fillStyle = '#ccfbf1'; c.fillRect(6, 28, 52, 3); }
+      },
+      candy: function (c, v) {
+        c.fillStyle = '#fff'; c.fillRect(0, 0, TEX, TEX);
+        c.fillStyle = v === 3 ? '#7dd3fc' : '#ff7eb6';
+        for (var k = -TEX; k < TEX * 2; k += 32) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k + 16, 0); c.lineTo(k + 16 - TEX, TEX); c.lineTo(k - TEX, TEX); c.fill(); }
+        if (v === 2) { c.fillStyle = '#ffd43b'; [[16, 16], [48, 16], [32, 32], [16, 48], [48, 48]].forEach(function (p) { c.beginPath(); c.arc(p[0], p[1], 7, 0, 7); c.fill(); }); }
+      },
+      coral: function (c, v) {
+        c.fillStyle = '#2bb5a9'; c.fillRect(0, 0, TEX, TEX);
+        c.strokeStyle = '#5fd6c8'; c.lineWidth = 3;
+        for (var y = 6; y < TEX; y += 14) { c.beginPath(); for (var x = 0; x <= TEX; x += 4) c.lineTo(x, y + Math.sin((x / TEX) * Math.PI * 4) * 4); c.stroke(); }
+        c.strokeStyle = '#d5fbf6'; c.lineWidth = 1.5; [[12, 20, 4], [50, 12, 3], [40, 46, 5], [20, 54, 3]].forEach(function (b) { c.beginPath(); c.arc(b[0], b[1], b[2], 0, 7); c.stroke(); });
+        if (v === 2) { c.fillStyle = '#0e5fa8'; c.beginPath(); c.arc(32, 32, 18, 0, 7); c.fill(); c.strokeStyle = '#ffd43b'; c.lineWidth = 4; c.stroke();
+          c.fillStyle = '#ff9f43'; c.beginPath(); c.ellipse(31, 32, 9, 5, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(39, 32); c.lineTo(46, 27); c.lineTo(46, 37); c.fill(); }
+        if (v === 3) { c.strokeStyle = '#ff7eb6'; c.lineWidth = 4; [[18, 1], [34, -1], [48, 1]].forEach(function (s) { c.beginPath(); c.moveTo(s[0], TEX); c.quadraticCurveTo(s[0] + s[1] * 12, 40, s[0], 22); c.stroke(); }); }
+      },
+      brick: function (c, v) {
+        c.fillStyle = '#d9694a'; c.fillRect(0, 0, TEX, TEX);
+        c.fillStyle = '#f3d9c9';
+        for (var y = 0; y < TEX; y += 16) { c.fillRect(0, y, TEX, 2); for (var x = (y / 16 % 2) * 16; x < TEX; x += 32) c.fillRect(x, y, 2, 16); }
+        if (v === 2) { c.fillStyle = '#fff'; c.fillRect(16, 14, 32, 30); c.fillStyle = '#8fd3ff'; c.fillRect(19, 17, 12, 24); c.fillRect(33, 17, 12, 24); }
+        if (v === 3) { c.fillStyle = '#ffd43b'; c.fillRect(8, 10, 48, 54); c.fillStyle = '#333'; for (var k = -40; k < 60; k += 16) { c.beginPath(); c.moveTo(8 + k, 64); c.lineTo(16 + k, 64); c.lineTo(56 + k, 10); c.lineTo(48 + k, 10); c.fill(); }
+          c.fillStyle = '#d9694a'; c.fillRect(0, 10, 8, 54); c.fillRect(56, 10, 8, 54); c.fillRect(0, 0, TEX, 10); c.fillStyle = '#f3d9c9'; c.fillRect(0, 0, TEX, 2); }
+      },
+    };
+
+    /** The three kinds of wall for a run, each also in a slightly darker shade for walls seen side-on. */
+    function wallsFor(kind) {
+      if (walls[kind]) return walls[kind];
+      var set = [null];
+      for (var v = 1; v <= 3; v++) {
+        var lit = paint(TEX, TEX, function (c) { WALLS[kind](c, v); });
+        var dim = paint(TEX, TEX, function (c) { c.drawImage(lit, 0, 0); c.fillStyle = 'rgba(40,30,80,.2)'; c.fillRect(0, 0, TEX, TEX); });
+        set.push([lit, dim]);
+      }
+      return (walls[kind] = set);
+    }
+
+    var pictures = {};
+    function emoji(ch) {
+      return pictures[ch] || (pictures[ch] = paint(96, 96, function (c) {
+        c.font = '78px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, 48, 54);
+      }));
+    }
+    /** A low striped fence right across the path: jump over it. */
+    function hurdle(ch) {
+      return paint(256, 64, function (c) {
+        c.fillStyle = '#fff'; c.fillRect(0, 26, 256, 38);
+        c.fillStyle = '#ff5a5f'; for (var x = -20; x < 256; x += 40) { c.beginPath(); c.moveTo(x, 64); c.lineTo(x + 20, 64); c.lineTo(x + 40, 26); c.lineTo(x + 20, 26); c.fill(); }
+        c.strokeStyle = '#7a1f22'; c.lineWidth = 4; c.strokeRect(2, 28, 252, 34);
+        c.font = '30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        [48, 128, 208].forEach(function (x) { c.fillText(ch, x, 16); });
+      });
+    }
+    /** A banner hanging right across the path at head height: duck under it. */
+    function banner(ch) {
+      return paint(256, 72, function (c) {
+        c.fillStyle = '#7c3aed'; c.fillRect(0, 0, 256, 44);
+        c.fillStyle = '#facc15'; for (var x = 0; x < 256; x += 32) { c.beginPath(); c.moveTo(x, 44); c.lineTo(x + 32, 44); c.lineTo(x + 16, 70); c.fill(); }
+        c.strokeStyle = '#4c1d95'; c.lineWidth = 4; c.strokeRect(2, 2, 252, 42);
+        c.font = '30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        [40, 128, 216].forEach(function (x) { c.fillText(ch, x, 24); });
+      });
+    }
+
+    /* ---- the course: a winding corridor on a grid ---- */
+
+    /** Where the camera is after running `s` tiles, `side` tiles right of the middle. */
+    function poseAt(s, side) {
+      var n = pts.length - 1;
+      s = clamp(s, 0, n - 0.001);
+      var k = Math.round(s), x, y, dx, dy;
+      var before = k > 0 ? [pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]] : null;
+      var after = k < n ? [pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]] : null;
+      if (before && after && (before[0] !== after[0] || before[1] !== after[1])) {
+        // Going round a corner: a quarter turn, half a tile wide.
+        var a = (s - (k - 0.5)) * Math.PI / 2, cs = Math.cos(a), sn = Math.sin(a);
+        var cx = pts[k][0] - before[0] * 0.5 + after[0] * 0.5, cy = pts[k][1] - before[1] * 0.5 + after[1] * 0.5;
+        x = cx + 0.5 * (-after[0] * cs + before[0] * sn); y = cy + 0.5 * (-after[1] * cs + before[1] * sn);
+        dx = before[0] * cs + after[0] * sn; dy = before[1] * cs + after[1] * sn;
+      } else {
+        var i = Math.min(n - 1, Math.floor(s)), t = s - i;
+        dx = pts[i + 1][0] - pts[i][0]; dy = pts[i + 1][1] - pts[i][1];
+        x = pts[i][0] + dx * t; y = pts[i][1] + dy * t;
+      }
+      return { x: x - dy * (side || 0), y: y + dx * (side || 0), dx: dx, dy: dy };
+    }
+
+    function straightAt(k, back, ahead) {
+      if (k - back < 0 || k + ahead >= pts.length) return false;
+      var dx = pts[k][0] - pts[k - 1][0], dy = pts[k][1] - pts[k - 1][1];
+      for (var i = k - back + 1; i <= k + ahead; i++) if (pts[i][0] - pts[i - 1][0] !== dx || pts[i][1] - pts[i - 1][1] !== dy) return false;
+      return true;
+    }
+
+    /** Lay out a run. The same run always has the same course, so kids can learn it. */
+    function build(tiles) {
+      var seed0 = run.id.split('').reduce(function (a, ch) { return a * 31 + ch.charCodeAt(0); }, 7);
+      for (var attempt = 0; attempt < 60; attempt++) {
+        var r = seeded(seed0 + attempt * 7919 + tiles), open = new Uint8Array(G * G), path = [];
+        var x = G >> 1, y = G >> 1, dx = 0, dy = -1, stuck = false;
+        var free = function (cx, cy) {
+          if (cx < 3 || cy < 3 || cx >= G - 3 || cy >= G - 3 || open[cy * G + cx]) return false;
+          for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) {
+            if (!open[(cy + oy) * G + cx + ox]) continue;
+            var near = false; // the two tiles just walked are allowed to touch
+            for (var b = path.length - 1; b >= Math.max(0, path.length - 2); b--) if (path[b][0] === cx + ox && path[b][1] === cy + oy) near = true;
+            if (!near) return false;
+          }
+          return true;
+        };
+        open[y * G + x] = 1; path.push([x, y]);
+        while (path.length <= tiles && !stuck) {
+          var len = 5 + Math.floor(r() * 5), went = 0;
+          while (went < len && path.length <= tiles && free(x + dx, y + dy)) { x += dx; y += dy; open[y * G + x] = 1; path.push([x, y]); went++; }
+          var turn = r() < 0.5 ? 1 : -1, tries = [[-dy * turn, dx * turn], [dy * turn, -dx * turn], [dx, dy]], moved = false;
+          for (var t = 0; t < tries.length && !moved; t++) if (free(x + tries[t][0], y + tries[t][1])) { dx = tries[t][0]; dy = tries[t][1]; moved = true; }
+          if (!moved) stuck = true;
+        }
+        if (path.length <= tiles) continue;
+        grid = new Uint8Array(G * G);
+        for (var i = 0; i < G * G; i++) if (!open[i]) { var h = (i * 2654435761) >>> 0; grid[i] = h % 9 === 0 ? 2 : h % 13 === 0 ? 3 : 1; }
+        pts = path.map(function (p) { return [p[0] + 0.5, p[1] + 0.5]; });
+        furnish(seeded(seed0 * 3 + 1));
+        return;
+      }
+    }
+
+    /** Put the obstacles, stars and friends along the course. */
+    function furnish(r) {
+      var n = pts.length - 1, last = null, k, s;
+      sprites = []; obstacles = [];
+      function put(s, side, img, size, bottom, aspect, extra) {
+        var p = poseAt(s, side), sp = { s: s, x: p.x, y: p.y, img: img, size: size, bottom: bottom, aspect: aspect || 1, gone: false };
+        for (var key in extra) sp[key] = extra[key];
+        sprites.push(sp);
+        return sp;
+      }
+      for (k = 8; k < n - 4; ) {
+        if (!straightAt(k, 3, 1)) { k++; continue; } // only where it can be seen coming, down a straight
+        var kinds = ['up', 'down', 'left', 'right'].filter(function (m) { return m !== last; }), move = kinds[Math.floor(r() * kinds.length)];
+        last = move;
+        var ob = { s: k, move: move, done: false, asked: false, held: 0, wait: 0 };
+        if (move === 'up') put(k, 0, hurdle(run.hurdle), 0.26, 0, 4);
+        else if (move === 'down') put(k, 0, banner(run.banner), 0.28, 0.5, 3.56);
+        else put(k, move === 'left' ? 0.24 : -0.24, emoji(run.block), 0.58, 0, 1); // it stands on the side you must leave
+        obstacles.push(ob);
+        k += 6 + Math.floor(r() * 4);
+      }
+      for (s = 3.5; s < n - 2; s += 2) {
+        if (obstacles.some(function (o) { return Math.abs(o.s - s) < 1.2; })) continue;
+        put(s, 0, emoji('⭐'), 0.2, 0.22, 1, { star: true });
+      }
+      for (k = 2; k < n - 2; k += 3) {
+        if (!straightAt(k, 1, 1) || obstacles.some(function (o) { return Math.abs(o.s - k) < 1.5; })) continue;
+        put(k + 0.5, (k / 3 % 2 ? 1 : -1) * 0.36, emoji(run.friends[(k / 3) % run.friends.length | 0]), 0.34, 0, 1);
+      }
+      put(n - 0.5, 0, banner('🏁'), 0.3, 0.52, 3.56);
+      put(n - 0.5, -0.36, emoji('🏁'), 0.5, 0, 1); put(n - 0.5, 0.36, emoji('🏁'), 0.5, 0, 1);
+      sprites.sort(function (a, b) { return a.s - b.s; });
+    }
+
+    /* ---- drawing one frame ---- */
+
+    function resize() {
+      var w = view.clientWidth || window.innerWidth, h = view.clientHeight || window.innerHeight;
+      RW = w >= h ? 256 : 160;
+      RH = clamp(Math.round(RW * h / w), 90, 300);
+      UNIT = RW / (FOV * 2);
+      view.width = RW; view.height = RH;
+      zbuf = new Float32Array(RW);
+      skyFill = null;
+    }
+
+    function mix(a, b, t) { return 'rgb(' + ((a[0] + (b[0] - a[0]) * t) | 0) + ',' + ((a[1] + (b[1] - a[1]) * t) | 0) + ',' + ((a[2] + (b[2] - a[2]) * t) | 0) + ')'; }
+
+    function render() {
+      var p = poseAt(pos, lateral), px = p.x, py = p.y, dirX = p.dx, dirY = p.dy, planeX = -dirY * FOV, planeY = dirX * FOV;
+      var bob = Math.sin(pos * Math.PI * 1.7) * 1.6 * Math.min(1, speed / 1.5);
+      var horizon = RH / 2 + bob, camH = 0.5 + camZ, tex = wallsFor(run.wall), fog = run.fog, x, y;
+
+      if (!skyFill) { skyFill = g.createLinearGradient(0, 0, 0, RH * 0.55); skyFill.addColorStop(0, run.sky[0]); skyFill.addColorStop(1, run.sky[1]); }
+      g.fillStyle = skyFill; g.fillRect(0, 0, RW, Math.ceil(horizon) + 1);
+      // The floor: stripes that slide toward the player, so running feels like running.
+      for (y = Math.floor(horizon) + 1; y < RH; y++) {
+        var d = camH * UNIT / (y - horizon + 0.5);
+        g.fillStyle = mix((Math.floor(d + pos) & 1) ? run.floorA : run.floorB, fog, Math.min(1, d / FOG_FAR));
+        g.fillRect(0, y, RW, 1);
+      }
+      // The walls: for every column, look along a line until it meets a wall, and draw that slice.
+      for (x = 0; x < RW; x++) {
+        var cam = 2 * x / RW - 1, rx = dirX + planeX * cam, ry = dirY + planeY * cam;
+        var mx = Math.floor(px), my = Math.floor(py), ddx = Math.abs(1 / rx), ddy = Math.abs(1 / ry);
+        var stepX = rx < 0 ? -1 : 1, stepY = ry < 0 ? -1 : 1;
+        var sideX = rx < 0 ? (px - mx) * ddx : (mx + 1 - px) * ddx, sideY = ry < 0 ? (py - my) * ddy : (my + 1 - py) * ddy;
+        var side = 0, kind = 0, guard = 0;
+        while (!kind && guard++ < 64) {
+          if (sideX < sideY) { sideX += ddx; mx += stepX; side = 0; } else { sideY += ddy; my += stepY; side = 1; }
+          kind = grid[my * G + mx];
+        }
+        var dist = Math.max(0.05, side === 0 ? sideX - ddx : sideY - ddy), tall = UNIT / dist;
+        var at = side === 0 ? py + dist * ry : px + dist * rx;
+        zbuf[x] = dist;
+        var top = horizon - (1 - camH) * tall;
+        g.drawImage(tex[kind || 1][side], Math.min(TEX - 1, ((at - Math.floor(at)) * TEX) | 0), 0, 1, TEX, x, top, 1, tall);
+        var haze = Math.min(0.9, dist / FOG_FAR);
+        if (haze > 0.04) { g.globalAlpha = haze; g.fillStyle = 'rgb(' + fog[0] + ',' + fog[1] + ',' + fog[2] + ')'; g.fillRect(x, top, 1, tall + 1); g.globalAlpha = 1; }
+      }
+      // The things in the world, far ones first.
+      var inv = 1 / (planeX * dirY - dirX * planeY), seen = [];
+      for (var i = 0; i < sprites.length; i++) {
+        var sp = sprites[i];
+        if (sp.gone || sp.s < pos - 1.5 || sp.s > pos + 13) continue;
+        var ox = sp.x - px, oy = sp.y - py, depth = inv * (-planeY * ox + planeX * oy);
+        if (depth < 0.12) continue;
+        seen.push([depth, inv * (dirY * ox - dirX * oy), sp]);
+      }
+      seen.sort(function (a, b) { return b[0] - a[0]; });
+      for (i = 0; i < seen.length; i++) {
+        var depth2 = seen[i][0], thing = seen[i][2], scale = UNIT / depth2;
+        var h = thing.size * scale, w = h * thing.aspect, left = (RW / 2) * (1 + seen[i][1] / depth2) - w / 2;
+        var topY = horizon + (camH - thing.bottom - thing.size) * scale;
+        g.globalAlpha = 1 - 0.75 * clamp((depth2 - 3) / FOG_FAR, 0, 1); // things only fade once they are well away
+        for (x = Math.max(0, Math.floor(left)); x < Math.min(RW, left + w); x += 2) {
+          if (zbuf[x] < depth2) continue; // behind a wall
+          g.drawImage(thing.img, ((x - left) / w) * thing.img.width, 0, Math.max(1, (2 / w) * thing.img.width), thing.img.height, x, topY, 2, h);
+        }
+        g.globalAlpha = 1;
+      }
+    }
+
+    /* ---- playing ---- */
+
+    function clear(ob, earned) {
+      ob.done = true; pressed = null;
+      $('prompt').hidden = true;
+      if (earned) { addStar(2); cheer(pickOne(PRAISE)); Sound.yes(); } else { cheer("I'll help!", true); }
+    }
+
+    return {
+      phase: 'run',
+      choose: function (id) { run = RUNS.filter(function (r) { return r.id === id; })[0] || RUNS[0]; },
+      chosen: function () { return run; },
+      start: function () {
+        resize();
+        build(FAST ? 34 : Math.round(seconds * 0.9));
+        pos = 0.5; speed = 0; lateral = 0; camZ = 0; idle = 0; hinting = false; finished = false; lastNow = 0;
+        Sound.music(true);
+        Sound.say(run.name + '! Run, run, run!');
+        showPrompt('🏃', 'RUN!', 'Run on the spot!', false); hinting = true;
+        render();
+      },
+      update: function (now, dt) {
+        var secs = dt / 1000, n = pts.length - 1, i;
+        // How hard are they running? With a camera: how much of the picture is moving.
+        var effort = Camera.on ? clamp((Motion.levels.all - 0.012) / 0.05, 0, 1) : (held.run ? 1 : 0);
+        speed += (effort * MAX_SPEED * (FAST ? 3 : 1) - speed) * Math.min(1, secs * 4);
+        var step = speed * secs, ob = null;
+        for (i = 0; i < obstacles.length; i++) if (!obstacles[i].done) { ob = obstacles[i]; break; }
+
+        if (ob) {
+          var gap = ob.s - pos;
+          if (gap < 4.4 && !ob.asked) {
+            ob.asked = true; pressed = null; hinting = false;
+            var m = MOVES[ob.move];
+            showPrompt(arrowIcon(ob.move, m.colour), m.word, '', false);
+            $('prompt').setAttribute('data-move', ob.move);
+            Sound.say(m.say);
+          }
+          if (ob.asked) {
+            ob.held = doing(ob.move) ? ob.held + dt : Math.max(0, ob.held - dt);
+            if (ob.held >= MOVES[ob.move].hold || (!Camera.on && doing(ob.move))) clear(ob, true);
+            else if (gap - step <= 0.85) {
+              // Right at it and the move has not been made: wait here. Nobody gets stuck for long.
+              step = Math.max(0, gap - 0.85); speed = 0;
+              ob.wait += dt;
+              if (ob.wait > 4500) clear(ob, false);
+            }
+          }
+        }
+        pos += step;
+
+        // Going over, under or round the thing just cleared.
+        var lift = 0, slide = 0;
+        for (i = 0; i < obstacles.length; i++) {
+          var o = obstacles[i], off = pos - o.s;
+          if (!o.done || off < -1.1 || off > 1.1) continue;
+          var bump = 1 - (off / 1.1) * (off / 1.1);
+          if (o.move === 'up') lift = 0.4 * bump; else if (o.move === 'down') lift = -0.3 * bump;
+          else slide = (o.move === 'left' ? -0.25 : 0.25) * Math.min(1, bump * 1.6);
+        }
+        camZ += (lift - camZ) * Math.min(1, secs * 10);
+        lateral += (slide - lateral) * Math.min(1, secs * 8);
+
+        // Stars are picked up just by running through them.
+        for (i = 0; i < sprites.length; i++) {
+          var sp = sprites[i];
+          if (sp.star && !sp.gone && Math.abs(sp.s - pos) < 0.3) { sp.gone = true; addStar(1); Sound.yes(); }
+        }
+
+        // Standing still? A nudge to get going.
+        idle = effort < 0.15 && !(ob && ob.asked) ? idle + dt : 0;
+        if (idle > 2500 && !hinting) { hinting = true; showPrompt('🏃', 'RUN!', 'Run on the spot!', false); Sound.say('Run, run, run!'); }
+        if (hinting && effort > 0.3) { hinting = false; $('prompt').hidden = true; }
+
+        if (pos >= n - 0.7) finished = true;
+        render();
+      },
+      over: function () { return finished; },
+      progress: function () { return pos / Math.max(1, pts.length - 1.7); },
+      total: function () { return obstacles.length * 2 + sprites.filter(function (s) { return s.star; }).length; },
+      resize: function () { if (grid) { resize(); render(); } },
+      debug: function () { return { pos: pos, speed: speed, tiles: pts.length - 1, obstacles: obstacles.length, next: obstacles.filter(function (o) { return !o.done; })[0] || null }; },
+    };
+  })();
+
+  var MODES = { arrows: Arrows, pick: Pick, freeze: Freeze, run: Runner };
   var musicPlaying = false;
   function musicOn() { return musicPlaying; }
   (function () { var real = Sound.music; Sound.music = function (on) { musicPlaying = !!on && !Sound.muted; real.call(Sound, on); }; })();
@@ -728,9 +1142,13 @@
   var loop = null, lastFrame = 0, modeName = 'arrows';
 
   function show(name) {
-    ['home', 'ready', 'play', 'done'].forEach(function (id) { $(id).hidden = id !== name; });
-    document.body.classList.toggle('at-home', name === 'home');
+    ['home', 'runs', 'ready', 'play', 'done'].forEach(function (id) { $(id).hidden = id !== name; });
+    var running = name === 'play' && modeName === 'run';
+    document.body.classList.toggle('at-home', name === 'home' || name === 'runs');
     document.body.classList.toggle('no-cam', !Camera.on);
+    document.body.classList.toggle('running', running);
+    $('view').hidden = !running;
+    $('pip').hidden = !running;
   }
 
   function bests() {
@@ -741,6 +1159,25 @@
       el.textContent = n ? 'Best: ⭐ ' + n : '';
     });
     return all;
+  }
+
+  /** The name a best score is kept under: each run has its own. */
+  function bestKey() { return modeName === 'run' ? 'run:' + Runner.chosen().id : modeName; }
+
+  function showRuns() {
+    var list = $('runList');
+    list.innerHTML = '';
+    RUNS.forEach(function (run) {
+      var b = document.createElement('button');
+      b.className = 'btn run';
+      b.setAttribute('data-run', run.id);
+      b.innerHTML = '<span class="big"></span><span class="name"></span><span class="how"></span><span class="best" data-best="run:' + run.id + '"></span>';
+      b.children[0].textContent = run.icon; b.children[1].textContent = run.name; b.children[2].textContent = run.about;
+      b.addEventListener('click', function () { Runner.choose(run.id); begin('run'); });
+      list.appendChild(b);
+    });
+    bests();
+    show('runs');
   }
 
   function goHome() {
@@ -763,7 +1200,7 @@
       zones(null);
       if (!ok) {
         $('readyText').textContent = 'No camera? No problem!';
-        $('readyHint').textContent = 'Do the move, then tap the button.';
+        $('readyHint').textContent = name === 'run' ? 'Hold the orange button to run. Tap the arrows to jump, duck and dodge.' : 'Do the move, then tap the button.';
         return setTimeout(countdown, FAST ? 100 : 1800);
       }
       $('readyText').textContent = 'Stand in the middle!';
@@ -803,13 +1240,14 @@
   function play() {
     var mode = MODES[modeName];
     game = { mode: mode, score: 0, began: performance.now(), length: (FAST ? 9 : seconds) * 1000 };
-    pressed = null;
+    pressed = null; held = {};
     $('score').textContent = '0';
     $('prompt').hidden = true; $('pickA').hidden = $('pickB').hidden = true;
     $('pad').hidden = Camera.on;
     Array.prototype.forEach.call($('pad').children, function (b) {
       var move = b.getAttribute('data-move');
-      b.hidden = modeName === 'freeze' || (modeName === 'pick' && (move === 'up' || move === 'down'));
+      b.hidden = modeName === 'freeze' || (modeName === 'pick' && (move === 'up' || move === 'down')) ||
+        (move === 'run') !== (modeName === 'run') && (move === 'run' || move === 'did');
     });
     show('play');
     Sound.beep(true);
@@ -826,9 +1264,10 @@
     lastFrame = now;
     if (Camera.on) Motion.update(now);
     var played = now - game.began;
-    $('timeFill').style.width = Math.min(100, (played / game.length) * 100) + '%';
-    // Time is up: let the move in progress finish first.
-    if (played >= game.length && game.mode.phase === 'gap') return finish();
+    // A run ends at its finish line. The other games end when the time is up, once the move in progress is over.
+    var share = game.mode.progress ? game.mode.progress() : played / game.length;
+    $('timeFill').style.width = Math.min(100, share * 100) + '%';
+    if (game.mode.over ? game.mode.over() : played >= game.length && game.mode.phase === 'gap') return finish();
     game.mode.update(now, dt, played);
     debug();
   }
@@ -840,13 +1279,14 @@
     Sound.music(false);
     zones(undefined);
     var all = bests();
-    if (!FAST && score > (all[modeName] || 0)) {
-      all[modeName] = score;
+    if (!FAST && score > (all[bestKey()] || 0)) {
+      all[bestKey()] = score;
       try { localStorage.setItem('bb_best', JSON.stringify(all)); } catch (e) { /* not remembered */ }
     }
     var share = score / total;
     $('doneStars').textContent = share > 0.8 ? '⭐⭐⭐' : share > 0.45 ? '⭐⭐' : '⭐';
-    $('doneTitle').textContent = share > 0.8 ? 'Amazing moving!' : share > 0.45 ? 'Great moving!' : 'Good try! Go again?';
+    $('doneTitle').textContent = modeName === 'run' ? (share > 0.8 ? 'You made it! Amazing!' : 'You made it!') :
+      share > 0.8 ? 'Amazing moving!' : share > 0.45 ? 'Great moving!' : 'Good try! Go again?';
     $('doneCount').textContent = '⭐ ' + score;
     $('done').setAttribute('data-score', score);
     show('done');
@@ -886,14 +1326,22 @@
   } catch (e) { /* default */ }
 
   Array.prototype.forEach.call($('pad').children, function (b) {
-    b.addEventListener('pointerdown', function () { pressed = b.getAttribute('data-move'); });
+    var move = b.getAttribute('data-move');
+    b.addEventListener('pointerdown', function () { pressed = move; held[move] = true; });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { b.addEventListener(n, function () { held[move] = false; }); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   });
   $('pickA').addEventListener('click', function () { if (!Camera.on) pressed = 'left'; });
   $('pickB').addEventListener('click', function () { if (!Camera.on) pressed = 'right'; });
   document.addEventListener('keydown', function (e) {
     var map = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'did', Enter: 'did' };
     if (game && map[e.key]) { pressed = map[e.key]; e.preventDefault(); }
+    if (game && e.key === ' ') held.run = true; // hold the space bar to run
   });
+  document.addEventListener('keyup', function (e) { if (e.key === ' ') held.run = false; });
+  window.addEventListener('resize', function () { if (game && game.mode === Runner) Runner.resize(); });
+  $('btnRuns').addEventListener('click', function () { Sound.unlock(); showRuns(); });
+  $('btnRunsBack').addEventListener('click', goHome);
 
   $('btnQuit').addEventListener('click', goHome);
   $('btnHome').addEventListener('click', goHome);
@@ -925,7 +1373,8 @@
   show('home');
 
   // For the automated tests.
-  window.BrainBreak = { Motion: Motion, Camera: Camera, game: function () { return game; }, modeName: function () { return modeName; } };
+  window.BrainBreak = { Motion: Motion, Camera: Camera, Runner: Runner, runs: RUNS, game: function () { return game; }, modeName: function () { return modeName; },
+    setSeconds: function (n) { seconds = n; } };
 })();
 </script>
 </body>

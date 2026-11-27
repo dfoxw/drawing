@@ -100,6 +100,55 @@ async function playWithButtons(browser) {
     await page.locator('#home').waitFor();
   }
 
+  // World Run: every world, start to finish, holding the space bar to run and using the arrow keys.
+  await page.locator('#btnRuns').click();
+  const runIds = await page.locator('.run').evaluateAll((els) => els.map((e) => e.getAttribute('data-run')));
+  assert.ok(runIds.length >= 4, 'several runs to pick from');
+  await page.locator('#btnRunsBack').click();
+  for (const id of runIds) {
+    await page.locator('#btnRuns').click();
+    await page.locator(`.run[data-run="${id}"]`).click();
+    await page.locator('#play:not([hidden])').waitFor({ timeout: 10000 });
+    assert.ok(await page.locator('#view').isVisible(), 'the 3D view is showing');
+    // Standing still goes nowhere.
+    const start = await page.evaluate(() => BrainBreak.Runner.debug());
+    await page.waitForTimeout(400);
+    assert.ok((await page.evaluate(() => BrainBreak.Runner.debug().pos)) - start.pos < 0.05, 'nobody moves without running');
+    assert.ok(start.obstacles >= 2, `${id}: only ${start.obstacles} things to jump, duck or dodge`);
+    // The picture is a real 3D scene: lots of different colours, not a blank screen.
+    const colours = await page.evaluate(() => {
+      const c = document.getElementById('view'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set();
+      for (let i = 0; i < d.length; i += 4 * 7) seen.add((d[i] >> 3) + ',' + (d[i + 1] >> 3) + ',' + (d[i + 2] >> 3));
+      return seen.size;
+    });
+    assert.ok(colours > 25, `${id}: the view has only ${colours} colours`);
+
+    await page.keyboard.down(' ');
+    const began = Date.now();
+    let waited = false;
+    while (!(await page.locator('#done').isVisible())) {
+      assert.ok(Date.now() - began < 45000, `${id} run did not reach the finish`);
+      const d = await page.evaluate(() => BrainBreak.Runner.debug());
+      if (d.next && d.next.asked) {
+        const gap = d.next.s - d.pos;
+        if (!waited && gap < 0.9) {
+          // The first thing in the way really is in the way: running into it without the move stops the runner.
+          await page.waitForTimeout(500);
+          assert.ok(Math.abs((await page.evaluate(() => BrainBreak.Runner.debug().pos)) - d.pos) < 0.2, `${id}: ran straight through a ${d.next.move}`);
+          waited = true;
+        }
+        if (waited && gap < 1.5) await page.keyboard.press({ left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }[d.next.move]);
+      }
+      await page.waitForTimeout(40);
+    }
+    await page.keyboard.up(' ');
+    const stars = Number(await page.locator('#done').getAttribute('data-score'));
+    assert.ok(stars >= 6, `${id}: only ${stars} stars for a full run`);
+    console.log(`  run ${id}: finished with ${stars} stars`);
+    await page.locator('#btnHome').click();
+    await page.locator('#home').waitFor();
+  }
+
   // Stopping early goes home, and the grown-ups panel opens and closes.
   await page.locator('.mode[data-mode="arrows"]').click();
   await page.locator('#play:not([hidden])').waitFor();
@@ -111,6 +160,25 @@ async function playWithButtons(browser) {
   assert.ok(await page.locator('#grownups').isHidden());
   assert.deepStrictEqual(errors, [], 'page errors');
   await page.close();
+
+  // Every run can be laid out at every length, and a longer game is a longer course.
+  const full = await browser.newPage({ viewport: { width: 1024, height: 600 } });
+  await full.goto(PAGE);
+  const courses = await full.evaluate(() => BrainBreak.runs.map((run) => [60, 120, 180].map((secs) => {
+    BrainBreak.setSeconds(secs);
+    BrainBreak.Runner.choose(run.id);
+    BrainBreak.Runner.start();
+    const d = BrainBreak.Runner.debug();
+    return [run.id, secs, d.tiles, d.obstacles];
+  })));
+  for (const run of courses) {
+    for (const [id, secs, tiles, things] of run) {
+      assert.ok(tiles >= secs * 0.85, `${id}: the ${secs} second course is only ${tiles} tiles`);
+      assert.ok(things >= Math.floor(tiles / 14), `${id}: only ${things} obstacles on ${tiles} tiles`);
+    }
+    assert.ok(run[0][2] < run[1][2] && run[1][2] < run[2][2], `${run[0][0]}: longer games are not longer courses`);
+  }
+  await full.close();
 }
 
 /* ---- part 2: the pretend camera ------------------------------------------ */
@@ -198,6 +266,16 @@ async function playWithCamera(video) {
   assert.ok(await page.evaluate(() => !BrainBreak.Camera.on || true));
   await page.locator('#btnHome').click();
   assert.strictEqual(await page.evaluate(() => BrainBreak.Camera.on), false, 'the camera is turned off on the home screen');
+
+  // A run with the camera: the kid in the video moves, so the runner moves, with no buttons to help.
+  await page.locator('#btnRuns').click();
+  await page.locator('.run').first().click();
+  await page.locator('#play:not([hidden])').waitFor({ timeout: 15000 });
+  assert.ok(await page.locator('#pip').isVisible(), 'the small camera window is showing');
+  assert.ok(await page.locator('#pad').isHidden(), 'no buttons when the camera is on');
+  const from = await page.evaluate(() => BrainBreak.Runner.debug().pos);
+  await page.waitForFunction((p) => BrainBreak.Runner.debug().pos > p + 1.5 || !BrainBreak.game(), from, { timeout: 30000 });
+  await page.locator('#btnQuit').click();
   assert.deepStrictEqual(errors, [], 'page errors with the camera');
   await browser.close();
 }

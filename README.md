@@ -229,15 +229,29 @@ node tests/sync-e2e.js
 
 `brain-break.html` is a separate game in one file. It is not part of Draw & Color and shares nothing with it.
 
-The players stand back from the device and move their whole bodies: step left, step right, jump, duck, dance and freeze. The camera watches which way they move. There are three games: Follow the Arrows, This or That, and Freeze Dance. Several kids can play at once.
+The players stand back from the device and move their whole bodies: step left, step right, jump, duck, dance and freeze. The camera watches which way they move. Several kids can play at once.
+
+The main game is **World Run**: a first-person run through a bright 3D world, drawn the way early 3D games drew theirs, with nothing scary in it. Running on the spot moves the player forward, and the faster they run the faster they go. Along the way there are fences to jump, banners to duck under, things to dodge to the left or right, and stars to collect. There are five worlds to pick from, each with its own course:
+
+| Run | World |
+| --- | --- |
+| Dino Canyon | Sandstone canyon walls with fossils, dinosaurs and palm trees |
+| Space Station | Metal corridors with windows onto the stars, aliens and robots |
+| Candy Castle | Striped candy walls, cakes and sweets |
+| Deep Sea Tunnel | Coral walls with portholes, fish and turtles |
+| Truck City | Brick streets with garage doors, trucks and road barriers |
+
+A run's course is the same every time, so kids can learn it. The length setting makes the course longer or shorter. A player who reaches an obstacle without doing the move simply waits there, and is helped past after a few seconds, so nobody gets stuck.
+
+There are also three shorter games: Follow the Arrows, This or That, and Freeze Dance.
 
 - **The camera picture never leaves the device.** Each picture is compared with the one before it to find movement. Nothing is recorded, saved or sent.
 - **Nothing is downloaded.** The movement detection, the voice, the sounds and the music are all in the file.
 - **It needs a secure address** to use the camera: the GitHub Pages address works, and so does opening the file in Chrome on a computer.
-- **With no camera** it still plays, using on-screen buttons or the arrow keys.
+- **With no camera** it still plays, using on-screen buttons or the arrow keys. In World Run, hold the orange button or the space bar to run.
 - **For grown-ups** (the gear button): how easily moves are noticed, set-up tips, and a way to try the camera with the numbers showing.
 
-Its test plays all three games with buttons, then feeds the browser a made-up camera video of a figure that steps left and right, jumps, ducks, dances and freezes, and checks the game notices each move:
+Its test plays every game and every run with buttons and keys, then feeds the browser a made-up camera video of a figure that steps left and right, jumps, ducks, dances and freezes, and checks the game notices each move:
 
 ```bash
 node tests/brain-break-e2e.js
