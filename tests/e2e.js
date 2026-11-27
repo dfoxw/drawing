@@ -159,6 +159,33 @@ async function run() {
     const lessonCount = await page.evaluate(() => DrawApp.lessons.length);
     assert.strictEqual(await page.locator('.card').count(), lessonCount);
 
+    // Every step of every picture can be finished by tracing it, even a little wobbly.
+    // (Checked with the app's own tracing code, far faster than drawing them all by hand.)
+    const stuck = await page.evaluate(() => {
+      const [ALL, EACH, MANY, REACH] = DrawApp.debug.traceRule, out = [];
+      const svg = document.body.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+      const view = new DrawApp.StepView(svg, 'trace');
+      for (const wobble of [0, 4]) {
+        DrawApp.lessons.forEach((lesson) => lesson.steps.forEach((step, i) => {
+          view.show(lesson, i);
+          const cov = new DrawApp.Coverage(view.samplePoints(8), REACH);
+          let t = 1;
+          view.paths.forEach((path) => {
+            const len = path.getTotalLength(), n = Math.max(1, Math.round(len / 3));
+            for (let k = 0; k <= n; k++) {
+              const q = path.getPointAtLength((len * k) / n);
+              t += 0.37;
+              cov.add(q.x + Math.sin(t) * wobble, q.y + Math.cos(t * 1.3) * wobble, k === 0);
+            }
+          });
+          if (!cov.complete(ALL, EACH, MANY)) out.push(`${lesson.id} step ${i + 1} (wobble ${wobble})`);
+        }));
+      }
+      svg.remove();
+      return out;
+    });
+    assert.deepStrictEqual(stuck, [], 'steps that tracing does not finish');
+
     // Full screen: one tap to fill the screen, and it comes back by itself after visiting another page.
     const isFull = () => page.evaluate(() => !!document.fullscreenElement);
     await page.locator('#home .btn-full').click();

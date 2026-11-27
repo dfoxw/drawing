@@ -589,5 +589,5 @@
   }
 
   // For the automated tests.
-  DA.debug = { ink: ink, session: function () { return session; } };
+  DA.debug = { ink: ink, session: function () { return session; }, traceRule: [TRACED_ALL, TRACED_EACH, MANY, REACH] };
 })();

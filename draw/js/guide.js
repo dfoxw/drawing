@@ -138,21 +138,22 @@
   /** A point was drawn. `starting` is true for the first point of a stroke. */
   Coverage.prototype.add = function (x, y, starting) {
     var p = this.pts, hit = this.hit, near = this._near, n = hit.length;
-    var best = Infinity, bestLine = -1, i, L, dx, dy, d2;
+    var best = Infinity, i, L, dx, dy, d2;
     for (L = 0; L < near.length; L++) near[L] = Infinity;
     for (i = 0; i < n; i++) {
       dx = p[i * 2] - x; dy = p[i * 2 + 1] - y; d2 = dx * dx + dy * dy;
       if (d2 <= this.reach2 && !hit[i]) { hit[i] = 1; this.count++; }
       L = this.lineOf[i];
       if (d2 < near[L]) near[L] = d2;
-      if (d2 < best) { best = d2; bestLine = L; }
+      if (d2 < best) best = d2;
     }
     if (best > this.reach2) return;
-    if (starting) this.began[bestLine] = 1;
     // Credit the closest line, and any other line just as close (where lines cross or touch).
-    var limit = Math.sqrt(best) + 3;
-    limit *= limit;
+    // Where a stroke starts is judged more loosely: a small hand aiming at one little
+    // line often lands a touch nearer its neighbour.
+    var nearest = Math.sqrt(best), limit = (nearest + 3) * (nearest + 3), loose = (nearest + 10) * (nearest + 10);
     for (L = 0; L < near.length; L++) {
+      if (starting && near[L] <= loose && near[L] <= this.reach2) this.began[L] = 1;
       if (near[L] > limit) continue;
       var first = this.lines[L][0], len = this.lines[L][1];
       for (i = first; i < first + len; i++) {
