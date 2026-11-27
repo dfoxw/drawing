@@ -1,0 +1,69 @@
+// Checks the lesson files and the stroke saving code. Run with:  node --test tests/*.test.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const lessonFiles = fs.readdirSync(path.join(root, 'lessons')).filter((f) => f.endsWith('.js'));
+
+// Load core.js and every lesson into a pretend browser window.
+const sandbox = { console };
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+for (const file of ['js/core.js', ...lessonFiles.map((f) => 'lessons/' + f)]) {
+  vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), sandbox, { filename: file });
+}
+const DA = sandbox.DrawApp;
+
+test('every lesson file registers one lesson', () => {
+  assert.strictEqual(DA.lessons.length, lessonFiles.length);
+  const ids = DA.lessons.map((l) => l.id);
+  assert.strictEqual(new Set(ids).size, ids.length, 'lesson ids must be unique');
+});
+
+test('index.html loads every lesson file', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  for (const f of lessonFiles) assert.ok(html.includes(`src="lessons/${f}"`), `${f} is missing from index.html`);
+});
+
+test('lessons are complete and stay on the page', () => {
+  for (const lesson of DA.lessons) {
+    assert.ok(lesson.title && lesson.intro && lesson.done, `${lesson.id}: needs title, intro and done`);
+    assert.ok(lesson.steps.length >= 3 && lesson.steps.length <= 8, `${lesson.id}: 3 to 8 steps suit a small child`);
+    lesson.steps.forEach((step, i) => {
+      const where = `${lesson.id} step ${i + 1}`;
+      assert.ok(typeof step.say === 'string' && step.say.length > 3, `${where}: needs words to say`);
+      assert.ok(Array.isArray(step.strokes) && step.strokes.length > 0, `${where}: needs strokes`);
+      for (const d of step.strokes) {
+        assert.match(d, /^M[\d\s.,MLHVCSQTAZmlhvcsqtaz-]+$/, `${where}: not an SVG path: ${d}`);
+        // Every number is a coordinate or a radius, so all must fit the 400 x 400 page.
+        // (Arc flags and tilt angles are small numbers and pass too.)
+        for (const n of d.match(/-?\d+(\.\d+)?/g).map(Number)) {
+          assert.ok(n >= 0 && n <= 400, `${where}: ${n} is off the page in ${d}`);
+        }
+      }
+    });
+  }
+});
+
+test('saving a stroke thins it without moving it', () => {
+  const p = [];
+  for (let i = 0; i <= 200; i++) p.push(50 + i, 100 + Math.sin(i / 20) * 40); // a wavy line
+  const packed = DA.packStroke({ c: '#000', w: 6, f: 0, s: 2, p });
+  assert.ok(packed.p.length < p.length / 2, 'should keep fewer than half the points');
+  assert.deepStrictEqual(Array.from(packed.p.slice(0, 2)), [50, 100]);
+  assert.strictEqual(packed.p[packed.p.length - 2], 250);
+  assert.strictEqual(packed.s, 2);
+  assert.strictEqual(DA.packStroke(packed), packed, 'packing twice changes nothing');
+
+  const square = DA.packStroke({ c: '#000', w: 6, f: 0, p: [0, 0, 5, 0, 10, 0, 10, 5, 10, 10] });
+  assert.deepStrictEqual(Array.from(square.p), [0, 0, 10, 0, 10, 10], 'corners are kept');
+});
+
+test('a single tap is saved as a dot', () => {
+  const dot = DA.packStroke({ c: '#000', w: 6, f: 0, p: [12.34, 56.78] });
+  assert.deepStrictEqual(Array.from(dot.p), [12.3, 56.8]);
+});

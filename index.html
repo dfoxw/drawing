@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Let's Draw!</title>
+  <meta name="description" content="Step-by-step drawing lessons for small children.">
+  <meta name="theme-color" content="#ffcf4a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Let's Draw">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- Icons, drawn once here and reused by every button. -->
+<svg class="icon-sheet" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h4.8v-5.8h3.4v5.8h4.8V10"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.5 5 4 9.5 8.5 14M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-4"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M4 12h15M13 5.5l6.5 6.5-6.5 6.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5"/></symbol>
+  <symbol id="i-pictures" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 3-3 5 5"/><circle cx="9" cy="9.2" r="1.4"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4.5v3.8h3.8"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 12.5h8L17 7M10.3 10.5v6M13.7 10.5v6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.3M12 18.2v2.3M3.5 12h2.3M18.2 12h2.3M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1-4.5-4.3 6.1-.8z"/></symbol>
+</svg>
+
+<div id="app">
+
+  <!-- HOME: pick something to draw -->
+  <section id="home" class="screen">
+    <header class="bar">
+      <button id="btn-grownups" class="btn btn-small btn-quiet" aria-label="For grown-ups"><svg><use href="#i-gear"/></svg></button>
+      <h1>Let's Draw!</h1>
+      <button id="btn-gallery" class="btn btn-purple" aria-label="My drawings"><svg><use href="#i-pictures"/></svg></button>
+    </header>
+    <div id="lesson-list" class="cards"></div>
+  </section>
+
+  <!-- DRAW: one step at a time -->
+  <section id="draw" class="screen" hidden>
+    <div class="say">
+      <button id="btn-say" class="btn btn-blue" aria-label="Say it again"><svg><use href="#i-sound"/></svg></button>
+      <p id="say-text" aria-live="polite"></p>
+      <div id="dots" class="dots" aria-hidden="true"></div>
+    </div>
+    <div class="side side-a">
+      <button id="btn-leave" class="btn btn-small btn-quiet hold" aria-label="Back to the start. Press and hold."><svg><use href="#i-home"/></svg></button>
+      <button id="ref" class="ref" aria-label="Show me again">
+        <svg id="ref-svg" viewBox="0 0 400 400"></svg>
+      </button>
+      <button id="btn-undo" class="btn btn-quiet" aria-label="Undo"><svg><use href="#i-undo"/></svg></button>
+    </div>
+    <div id="stage-wrap" class="stage-wrap">
+      <div id="stage" class="stage">
+        <svg id="guide-svg" class="guide" viewBox="0 0 400 400"></svg>
+        <canvas id="ink-fill"></canvas>
+        <canvas id="ink-line"></canvas>
+        <div id="sparkles" class="sparkles" aria-hidden="true"></div>
+      </div>
+    </div>
+    <div class="side side-b">
+      <div id="palette" class="palette" hidden></div>
+      <button id="btn-next" class="btn btn-big btn-green" aria-label="Next" disabled><svg><use id="next-icon" href="#i-next"/></svg></button>
+    </div>
+  </section>
+
+  <!-- ALIVE: the finished drawing comes to life -->
+  <section id="alive" class="screen" hidden>
+    <div id="scene-host" class="scene-host"></div>
+    <div class="alive-ui">
+      <button id="btn-alive-home" class="btn btn-quiet" aria-label="Back"><svg><use href="#i-home"/></svg></button>
+      <div id="alive-stars" class="stars stars-big" aria-hidden="true"></div>
+      <button id="btn-again" class="btn btn-green" aria-label="Draw it again"><svg><use href="#i-replay"/></svg></button>
+    </div>
+  </section>
+
+  <!-- GALLERY: everything drawn so far -->
+  <section id="gallery" class="screen" hidden>
+    <header class="bar">
+      <button id="btn-gallery-home" class="btn btn-quiet" aria-label="Back to the start"><svg><use href="#i-home"/></svg></button>
+      <h1>My Drawings</h1>
+      <span class="bar-space"></span>
+    </header>
+    <div id="gallery-list" class="cards"></div>
+    <p id="gallery-empty" class="empty" hidden>No drawings yet. Go and draw one!</p>
+  </section>
+
+  <!-- One saved drawing, big -->
+  <div id="viewer" class="overlay" hidden>
+    <div class="viewer-box">
+      <canvas id="viewer-canvas" width="1000" height="1000"></canvas>
+      <div class="viewer-buttons">
+        <button id="btn-view-close" class="btn btn-quiet" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+        <button id="btn-view-replay" class="btn btn-blue" aria-label="Watch it being drawn"><svg><use href="#i-replay"/></svg></button>
+        <button id="btn-view-play" class="btn btn-green" aria-label="Bring it to life"><svg><use href="#i-play"/></svg></button>
+        <button id="btn-view-save" class="btn btn-purple" aria-label="Save as a picture"><svg><use href="#i-save"/></svg></button>
+        <button id="btn-view-delete" class="btn btn-small btn-red hold" aria-label="Delete. Press and hold."><svg><use href="#i-trash"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- For grown-ups -->
+  <div id="grownups" class="overlay" hidden>
+    <div class="panel">
+      <button id="btn-grownups-close" class="btn btn-small btn-quiet panel-close" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+      <h2>For grown-ups</h2>
+      <p>Each picture has three levels. A level opens when the one before it is finished.</p>
+      <ul>
+        <li><b>One star:</b> trace over bold dots.</li>
+        <li><b>Two stars:</b> the dots are faint.</li>
+        <li><b>Three stars:</b> no dots. Copy the little picture.</li>
+      </ul>
+      <p>Nothing is marked right or wrong. Tap the little picture or the speaker to see and hear a step again. Finished drawings are kept on this device only.</p>
+      <p class="tip">Tip: on a tablet, use the browser menu to add this page to the home screen. It then opens full screen and works without internet.</p>
+      <label class="switch"><input type="checkbox" id="opt-sound"> Voice and sounds</label>
+      <label class="switch"><input type="checkbox" id="opt-unlock"> Open every level now</label>
+      <button id="btn-erase" class="btn-text btn-red hold">Hold to erase all stars and drawings</button>
+    </div>
+  </div>
+
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/ink.js"></script>
+<script src="js/guide.js"></script>
+<script src="js/scenes.js"></script>
+
+<!-- Lessons, in the order they appear. Add a new one by adding a file and a line here. -->
+<script src="lessons/house.js"></script>
+<script src="lessons/longneck.js"></script>
+<script src="lessons/stego.js"></script>
+<script src="lessons/trex.js"></script>
+
+<script src="js/app.js"></script>
+</body>
+</html>

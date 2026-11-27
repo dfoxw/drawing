@@ -1,0 +1,445 @@
+/* App: the screens and the flow between them. */
+(function () {
+  'use strict';
+  var DA = window.DrawApp;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var PENCIL = { c: '#2b2b33', w: 6, f: 0 };
+  var CRAYONS = ['#ff5a5f', '#ff9f1c', '#ffd60a', '#4caf50', '#4d96ff', '#b47aea', '#a0704a', '#ff8fc7'];
+  var CRAYON_WIDTH = 24;
+  var TRACED = 0.72;   // share of a step's guide that counts as "you traced it"
+  var REACH = 20;      // how close (in lesson units) a line must come to the guide
+
+  var ink = new DA.Ink($('stage'), $('ink-fill'), $('ink-line'));
+  var guide = new DA.StepView($('guide-svg'), 'trace');
+  var ref = new DA.StepView($('ref-svg'), 'picture');
+
+  var session = null;     // the lesson being drawn
+  var liveScene = null;   // the running come-to-life scene
+  var aliveFrom = 'home'; // where the scene's back button returns to
+
+  /* ---- screens ---------------------------------------------------- */
+
+  function show(name) {
+    ['home', 'draw', 'alive', 'gallery'].forEach(function (id) { $(id).hidden = id !== name; });
+    if (name !== 'alive' && liveScene) {
+      liveScene.destroy();
+      liveScene = null;
+      $('scene-host').innerHTML = '';
+    }
+    if (name === 'draw') fitStage();
+  }
+
+  function useIcon(useEl, id) { useEl.setAttribute('href', '#' + id); }
+
+  function starRow(parent, earned, onPick, lessonId) {
+    parent.innerHTML = '';
+    for (var level = 1; level <= 3; level++) {
+      var open = !lessonId || DA.store.isUnlocked(lessonId, level);
+      var star = DA.el(onPick ? 'button' : 'span', {
+        class: 'star' + (level <= earned ? ' earned' : '') + (open ? '' : ' locked'),
+        html: '<svg><use href="#i-star"/></svg>',
+      }, parent);
+      if (onPick) {
+        star.setAttribute('aria-label', 'Level ' + level + (open ? '' : ' (locked)'));
+        star.addEventListener('click', onPick.bind(null, level, open, star));
+      }
+    }
+  }
+
+  /** A button that only fires after a press and hold, so a stray tap cannot trigger it. */
+  function holdButton(button, ms, action, needsHold) {
+    var timer = null;
+    function cancel() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      button.classList.remove('holding');
+    }
+    button.style.setProperty('--hold', ms + 'ms');
+    button.addEventListener('pointerdown', function () {
+      if (needsHold && !needsHold()) return;
+      button.classList.add('holding');
+      timer = setTimeout(function () { cancel(); action(); }, ms);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { button.addEventListener(n, cancel); });
+    button.addEventListener('click', function () {
+      if (needsHold && !needsHold()) action();
+    });
+    button.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+
+  /* ---- home -------------------------------------------------------- */
+
+  function renderHome() {
+    var list = $('lesson-list');
+    list.innerHTML = '';
+    DA.lessons.forEach(function (lesson) {
+      var done = DA.store.level(lesson.id);
+      var card = DA.el('div', { class: 'card' }, list);
+      var main = DA.el('button', { class: 'card-main', 'aria-label': 'Draw: ' + lesson.title }, card);
+      DA.lessonPicture(lesson, main);
+      DA.el('span', { class: 'card-title', text: lesson.title }, main);
+      main.addEventListener('click', function () {
+        startLesson(lesson, Math.min(3, done + 1));
+      });
+      var stars = DA.el('div', { class: 'stars' }, card);
+      starRow(stars, done, function (level, open, star) {
+        if (open) { startLesson(lesson, level); return; }
+        star.classList.remove('nope');
+        void star.offsetWidth;
+        star.classList.add('nope');
+      }, lesson.id);
+    });
+  }
+
+  function goHome() {
+    DA.voice.hush();
+    session = null;
+    renderHome();
+    show('home');
+  }
+
+  /* ---- drawing a lesson -------------------------------------------- */
+
+  function startLesson(lesson, level) {
+    DA.sound.unlock();
+    DA.sound.tap();
+    session = { lesson: lesson, level: level, step: 0, colouring: false, coverage: null, traced: false };
+    $('draw').setAttribute('data-level', level);
+    ink.clear();
+    ink.enabled = true;
+
+    var dots = $('dots');
+    dots.innerHTML = '';
+    for (var i = 0; i <= lesson.steps.length; i++) {
+      DA.el('i', i === lesson.steps.length ? { class: 'dot-colour' } : {}, dots);
+    }
+    buildPalette();
+    show('draw');
+
+    var hint = level === 3 ? 'Look at the little picture.' : 'Trace the dots.';
+    goStep(0, lesson.intro + ' ' + hint + ' ');
+  }
+
+  function goStep(index, before) {
+    var lesson = session.lesson, steps = lesson.steps;
+    session.step = index;
+    session.colouring = index >= steps.length;
+    session.traced = false;
+    session.coverage = null;
+    $('stage').classList.remove('traced');
+
+    ref.show(lesson, index);
+    if (session.colouring || session.level === 3) guide.clear();
+    else {
+      guide.show(lesson, index);
+      session.coverage = new DA.Coverage(guide.samplePoints(8), REACH);
+    }
+
+    var text = session.colouring ? 'Now colour it in!' : steps[index].say;
+    $('say-text').textContent = text;
+    DA.voice.say((before || '') + text);
+
+    $('palette').hidden = !session.colouring;
+    $('draw').classList.toggle('colouring', session.colouring);
+    if (session.colouring) pickColour(CRAYONS[4]);
+    else ink.setTool(PENCIL);
+
+    useIcon($('next-icon'), session.colouring ? 'i-check' : 'i-next');
+    Array.prototype.forEach.call($('dots').children, function (dot, i) {
+      dot.classList.toggle('done', i < index);
+      dot.classList.toggle('now', i === index);
+    });
+    updateNext();
+    playDemo(before ? 1800 : 500);
+  }
+
+  function playDemo(delay) {
+    if (!session || session.colouring) return;
+    (session.level === 3 ? ref : guide).playDemo(delay);
+  }
+
+  function stepHasInk() {
+    return ink.strokes.some(function (s) { return s.s === session.step; });
+  }
+
+  function updateNext() {
+    var ready = session.colouring || stepHasInk();
+    $('btn-next').disabled = !ready;
+    $('btn-next').classList.toggle('go', ready && (session.traced || session.level === 3 || session.colouring));
+  }
+
+  function stepTraced() {
+    session.traced = true;
+    $('stage').classList.add('traced'); // the dots fade away and his own line is left
+    DA.sound.chime();
+    sparkle();
+  }
+
+  function sparkle() {
+    var box = $('sparkles');
+    box.innerHTML = '';
+    for (var i = 0; i < 10; i++) {
+      var s = DA.el('i', { html: '<svg><use href="#i-star"/></svg>' }, box);
+      var angle = (i / 10) * Math.PI * 2;
+      s.style.setProperty('--dx', Math.cos(angle) * 42 + '%');
+      s.style.setProperty('--dy', Math.sin(angle) * 42 + '%');
+    }
+    setTimeout(function () { box.innerHTML = ''; }, 1000);
+  }
+
+  ink.onStart = function (stroke) {
+    DA.sound.unlock();
+    stroke.s = session ? session.step : 0;
+    guide.stopDemo();
+    ref.stopDemo();
+  };
+
+  ink.onPoint = function (x, y) {
+    var cov = session && session.coverage;
+    if (!cov || session.traced) return;
+    cov.add(x, y);
+    if (cov.amount() >= TRACED) stepTraced();
+  };
+
+  ink.onEnd = function () { if (session) updateNext(); };
+
+  function undo() {
+    if (!session || !ink.undo()) return;
+    DA.sound.tap();
+    // Count the trace again from the lines that are left in this step.
+    if (session.coverage && !session.traced) {
+      var cov = (session.coverage = new DA.Coverage(guide.samplePoints(8), REACH));
+      ink.strokes.forEach(function (s) {
+        if (s.s !== session.step) return;
+        for (var i = 0; i < s.p.length; i += 2) cov.add(s.p[i], s.p[i + 1]);
+      });
+    }
+    updateNext();
+  }
+
+  function next() {
+    if (!session || $('btn-next').disabled) return;
+    DA.sound.pop();
+    if (session.colouring) finish();
+    else goStep(session.step + 1);
+  }
+
+  function sayAgain() {
+    if (!session) return;
+    DA.sound.unlock();
+    DA.voice.say($('say-text').textContent);
+    playDemo(300);
+  }
+
+  /* ---- colouring --------------------------------------------------- */
+
+  function buildPalette() {
+    var palette = $('palette');
+    palette.innerHTML = '';
+    CRAYONS.concat([PENCIL.c]).forEach(function (colour) {
+      var b = DA.el('button', { class: 'swatch', 'data-colour': colour, 'aria-label': 'Colour' }, palette);
+      b.style.background = colour;
+      b.addEventListener('click', function () { DA.sound.tap(); pickColour(colour); });
+    });
+  }
+
+  function pickColour(colour) {
+    var pencil = colour === PENCIL.c;
+    ink.setTool(pencil ? PENCIL : { c: colour, w: CRAYON_WIDTH, f: 1 });
+    Array.prototype.forEach.call($('palette').children, function (b) {
+      b.classList.toggle('picked', b.getAttribute('data-colour') === colour);
+    });
+  }
+
+  /* ---- finishing: save it and bring it to life ---------------------- */
+
+  function finish() {
+    var lesson = session.lesson, level = session.level;
+    var strokes = ink.strokes.slice();
+    DA.store.finish(lesson.id, level);
+    DA.store.addDrawing(lesson.id, level, strokes);
+    session = null;
+    openScene(lesson, strokes, level, 'home');
+    DA.sound.fanfare();
+    DA.voice.say(lesson.done || 'You did it!');
+  }
+
+  function openScene(lesson, strokes, level, from) {
+    aliveFrom = from;
+    show('alive');
+    starRow($('alive-stars'), level, null);
+    $('btn-again').hidden = from !== 'home';
+    $('btn-again').onclick = function () {
+      startLesson(lesson, Math.min(3, level + 1));
+    };
+    liveScene = DA.playScene($('scene-host'), lesson, strokes, { confetti: from === 'home' });
+  }
+
+  /* ---- gallery ----------------------------------------------------- */
+
+  var viewing = null, replayRun = 0;
+
+  function renderGallery() {
+    var list = $('gallery-list'), items = DA.store.gallery();
+    list.innerHTML = '';
+    $('gallery-empty').hidden = items.length > 0;
+    items.forEach(function (item) {
+      var card = DA.el('button', { class: 'card-main picture-card', 'aria-label': 'Open drawing' }, list);
+      var canvas = DA.el('canvas', { width: 360, height: 360 }, card);
+      DA.paintDrawing(canvas.getContext('2d'), item.strokes, 360, { background: '#fff' });
+      card.addEventListener('click', function () { DA.sound.tap(); openViewer(item); });
+    });
+  }
+
+  function openViewer(item) {
+    viewing = item;
+    $('viewer').hidden = false;
+    $('btn-view-play').hidden = !DA.getLesson(item.lesson);
+    paintViewer(Infinity);
+  }
+
+  function closeViewer() {
+    replayRun++;
+    viewing = null;
+    $('viewer').hidden = true;
+  }
+
+  function paintViewer(limit) {
+    var canvas = $('viewer-canvas');
+    DA.paintDrawing(canvas.getContext('2d'), viewing.strokes, canvas.width, { background: '#fff', limit: limit });
+  }
+
+  /** Watch the drawing appear again, line by line. */
+  function replay() {
+    if (!viewing) return;
+    var run = ++replayRun, total = DA.countPoints(viewing.strokes), start = null;
+    var time = Math.min(9000, Math.max(2500, total * 6));
+    function frame(now) {
+      if (run !== replayRun || !viewing) return;
+      if (start === null) start = now;
+      var t = Math.min(1, (now - start) / time);
+      paintViewer(Math.ceil(total * t));
+      if (t < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function savePicture() {
+    if (!viewing) return;
+    var canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1400;
+    DA.paintDrawing(canvas.getContext('2d'), viewing.strokes, 1400, { background: '#fff' });
+    var name = 'drawing-' + new Date(viewing.date).toISOString().slice(0, 10) + '.png';
+    canvas.toBlob(function (blob) {
+      if (!blob) return;
+      var file = null;
+      try { file = new File([blob], name, { type: 'image/png' }); } catch (e) { /* very old browser */ }
+      var touchFirst = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      // Tablets get the share sheet ("Save Image"); computers get a plain download.
+      if (file && touchFirst && navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(function () { /* closed without saving */ });
+        return;
+      }
+      var a = DA.el('a', { href: URL.createObjectURL(blob), download: name }, document.body);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    }, 'image/png');
+  }
+
+  /* ---- sizing ------------------------------------------------------ */
+
+  function fitStage() {
+    if ($('draw').hidden) return;
+    var wrap = $('stage-wrap');
+    var size = Math.floor(Math.min(wrap.clientWidth, wrap.clientHeight));
+    if (size <= 0) return;
+    $('stage').style.width = $('stage').style.height = size + 'px';
+    ink.resize();
+  }
+  window.addEventListener('resize', fitStage);
+  window.addEventListener('orientationchange', function () { setTimeout(fitStage, 250); });
+
+  /* ---- buttons ----------------------------------------------------- */
+
+  $('btn-next').addEventListener('click', next);
+  $('btn-undo').addEventListener('click', undo);
+  $('btn-say').addEventListener('click', sayAgain);
+  $('ref').addEventListener('click', sayAgain);
+  // Leaving in the middle of a drawing throws it away, so it takes a press and hold.
+  holdButton($('btn-leave'), 700, goHome, function () { return ink.strokes.length > 0; });
+
+  $('btn-alive-home').addEventListener('click', function () {
+    DA.sound.tap();
+    if (aliveFrom === 'gallery') { renderGallery(); show('gallery'); } else goHome();
+  });
+
+  $('btn-gallery').addEventListener('click', function () {
+    DA.sound.unlock(); DA.sound.tap();
+    renderGallery();
+    show('gallery');
+  });
+  $('btn-gallery-home').addEventListener('click', function () { DA.sound.tap(); goHome(); });
+
+  $('btn-view-close').addEventListener('click', closeViewer);
+  $('viewer').addEventListener('click', function (e) { if (e.target === $('viewer')) closeViewer(); });
+  $('btn-view-replay').addEventListener('click', function () { DA.sound.tap(); replay(); });
+  $('btn-view-save').addEventListener('click', savePicture);
+  $('btn-view-play').addEventListener('click', function () {
+    var item = viewing, lesson = item && DA.getLesson(item.lesson);
+    if (!lesson) return;
+    closeViewer();
+    openScene(lesson, item.strokes, item.level, 'gallery');
+  });
+  holdButton($('btn-view-delete'), 900, function () {
+    if (!viewing) return;
+    DA.store.removeDrawing(viewing.id);
+    closeViewer();
+    renderGallery();
+  }, function () { return true; });
+
+  $('btn-grownups').addEventListener('click', function () {
+    $('opt-sound').checked = !DA.store.muted;
+    $('opt-unlock').checked = DA.store.unlockAll;
+    $('grownups').hidden = false;
+  });
+  function closeGrownups() { $('grownups').hidden = true; renderHome(); }
+  $('btn-grownups-close').addEventListener('click', closeGrownups);
+  $('grownups').addEventListener('click', function (e) { if (e.target === $('grownups')) closeGrownups(); });
+  $('opt-sound').addEventListener('change', function (e) {
+    DA.store.muted = !e.target.checked;
+    if (DA.store.muted) DA.voice.hush();
+  });
+  $('opt-unlock').addEventListener('change', function (e) { DA.store.unlockAll = e.target.checked; });
+  holdButton($('btn-erase'), 1500, function () {
+    DA.store.eraseEverything();
+    closeGrownups();
+  }, function () { return true; });
+
+  // Keep the whole page still: no pinch zoom, no double-tap zoom, no text selection menus.
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+
+  /* ---- start ------------------------------------------------------- */
+
+  renderHome();
+  show('home');
+
+  // Offline use: once the page has loaded, hand the list of files it needed to the
+  // service worker to keep. Nothing to maintain when lessons are added.
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').then(function () {
+        return navigator.serviceWorker.ready;
+      }).then(function (reg) {
+        var files = performance.getEntriesByType('resource')
+          .map(function (r) { return r.name; })
+          .filter(function (url) { return url.indexOf(location.origin) === 0; });
+        files.push(location.href.split('#')[0]);
+        if (reg.active) reg.active.postMessage({ keep: files });
+      }).catch(function () { /* offline use is a bonus */ });
+    });
+  }
+
+  // For the automated tests.
+  DA.debug = { ink: ink, session: function () { return session; } };
+})();

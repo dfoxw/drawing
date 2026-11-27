@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Lesson preview</title>
+<!-- Shows every lesson step by step. Open this file to check a lesson you are writing. -->
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; background: #f4f1ea; }
+  h2 { margin: 18px 0 6px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  figure { margin: 0; width: 230px; }
+  svg { background: #fff; border-radius: 10px; width: 230px; height: 230px; display: block; }
+  figcaption { padding: 4px 2px; }
+  path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .old { stroke: #3a3a3a; stroke-width: 5; }
+  .new { stroke: #ff6b1a; stroke-width: 6; }
+</style>
+<body>
+<script src="../js/core.js"></script>
+<script src="../lessons/house.js"></script>
+<script src="../lessons/longneck.js"></script>
+<script src="../lessons/stego.js"></script>
+<script src="../lessons/trex.js"></script>
+<script>
+  DrawApp.lessons.forEach(function (lesson) {
+    DrawApp.el('h2', { text: lesson.title + ' (' + lesson.id + ')' }, document.body);
+    var row = DrawApp.el('div', { class: 'row' }, document.body);
+    lesson.steps.concat([{ say: 'Finished picture', strokes: [] }]).forEach(function (step, i) {
+      var fig = DrawApp.el('figure', {}, row);
+      var svg = DrawApp.svg('svg', { viewBox: '0 0 400 400' }, fig);
+      lesson.steps.forEach(function (s, j) {
+        if (j > i) return;
+        s.strokes.forEach(function (d) { DrawApp.svg('path', { d: d, class: j === i ? 'new' : 'old' }, svg); });
+      });
+      DrawApp.el('figcaption', { text: (i < lesson.steps.length ? (i + 1) + '. ' : '') + step.say }, fig);
+    });
+  });
+</script>
