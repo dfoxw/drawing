@@ -358,6 +358,10 @@ async function run() {
     await page.locator('.profile-card').nth(1).click();
     assert.ok((await page.locator('#hubDrawMeta').textContent()).includes('Learn'), 'the second kid has no stars');
     await page.locator('#btnHubDraw').click();
+    // World or list is remembered for the device, not the kid: the first kid left it on the list.
+    await page.locator('#home .bar').waitFor();
+    assert.ok(await page.locator('#lesson-list').isVisible(), 'the list view is remembered');
+    await page.locator('#btn-view').click();
     await page.locator('#world-stage .thing').first().waitFor();
     for (const tab of await page.locator('.place-tab').all()) {
       await tab.click();
@@ -405,7 +409,14 @@ async function run() {
     const page = await context.newPage();
     await page.goto(base + 'index.html');
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 10000 });
-    await page.waitForFunction(async () => (await (await caches.open('draw-color-v1')).keys()).length >= 20, null, { timeout: 10000 });
+    // Wait until every file the drawing app needs has been kept, however many there are.
+    await page.waitForFunction(async () => {
+      const html = await (await fetch('draw/index.html')).text();
+      const files = ['draw/index.html'];
+      html.replace(/(?:src|href)="([^"#:]+\.(?:js|css))"/g, (all, path) => { files.push('draw/' + path); });
+      const kept = await Promise.all(files.map((f) => caches.match(new URL(f, location.href).href)));
+      return files.length > 10 && kept.every(Boolean);
+    }, null, { timeout: 15000 });
     await context.setOffline(true);
     await page.reload();
     await page.locator('.profile-card').first().click();
