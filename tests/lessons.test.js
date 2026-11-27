@@ -24,15 +24,20 @@ test('every lesson file registers one lesson', () => {
   assert.strictEqual(new Set(ids).size, ids.length, 'lesson ids must be unique');
 });
 
-test('index.html loads every lesson file', () => {
+test('index.html and the preview page load every lesson file', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  for (const f of lessonFiles) assert.ok(html.includes(`src="lessons/${f}"`), `${f} is missing from index.html`);
+  const preview = fs.readFileSync(path.join(root, 'tools/preview.html'), 'utf8');
+  for (const f of lessonFiles) {
+    assert.ok(html.includes(`src="lessons/${f}"`), `${f} is missing from index.html`);
+    assert.ok(preview.includes(`src="../lessons/${f}"`), `${f} is missing from tools/preview.html`);
+  }
 });
 
 test('lessons are complete and stay on the page', () => {
   for (const lesson of DA.lessons) {
     assert.ok(lesson.title && lesson.intro && lesson.done, `${lesson.id}: needs title, intro and done`);
-    assert.ok(lesson.steps.length >= 3 && lesson.steps.length <= 8, `${lesson.id}: 3 to 8 steps suit a small child`);
+    const most = lesson.tricky ? 12 : 8;
+    assert.ok(lesson.steps.length >= 3 && lesson.steps.length <= most, `${lesson.id}: 3 to ${most} steps suit a small child`);
     lesson.steps.forEach((step, i) => {
       const where = `${lesson.id} step ${i + 1}`;
       assert.ok(typeof step.say === 'string' && step.say.length > 3, `${where}: needs words to say`);

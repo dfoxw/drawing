@@ -49,6 +49,47 @@
 
     stomp: function () { note(70, 0, 0.18, 'sine', 0.35); },
 
+    /** A flying reptile's cry: two high notes that slide down. */
+    screech: function () {
+      var ac = audio();
+      if (!ac) return;
+      [0, 0.32].forEach(function (start) {
+        var t = ac.currentTime + start;
+        var osc = ac.createOscillator(), gain = ac.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(1500, t);
+        osc.frequency.exponentialRampToValueAtTime(650, t + 0.28);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.16, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+        osc.connect(gain).connect(ac.destination);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      });
+    },
+
+    /** A rocket boost: rushing air that rises in pitch. */
+    whoosh: function () {
+      var ac = audio();
+      if (!ac) return;
+      var t = ac.currentTime, len = 1.3;
+      var buffer = ac.createBuffer(1, Math.floor(ac.sampleRate * len), ac.sampleRate);
+      var data = buffer.getChannelData(0);
+      for (var i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      var noise = ac.createBufferSource(), air = ac.createBiquadFilter(), gain = ac.createGain();
+      noise.buffer = buffer;
+      air.type = 'bandpass';
+      air.Q.value = 1.2;
+      air.frequency.setValueAtTime(250, t);
+      air.frequency.exponentialRampToValueAtTime(2600, t + len * 0.7);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.5, t + 0.25);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      noise.connect(air).connect(gain).connect(ac.destination);
+      noise.start(t);
+      noise.stop(t + len);
+    },
+
     /** A growly dinosaur roar: a low buzzing voice that slides down, plus a rumble of noise. */
     roar: function () {
       var ac = audio();

@@ -72,7 +72,13 @@
   function renderHome() {
     var list = $('lesson-list');
     list.innerHTML = '';
-    DA.lessons.forEach(function (lesson) {
+    var easy = DA.lessons.filter(function (l) { return !l.tricky; });
+    var tricky = DA.lessons.filter(function (l) { return l.tricky; });
+    easy.forEach(addCard);
+    if (tricky.length) DA.el('h2', { class: 'group', text: 'Trickier' }, list);
+    tricky.forEach(addCard);
+
+    function addCard(lesson) {
       var done = DA.store.level(lesson.id);
       var card = DA.el('div', { class: 'card' }, list);
       var main = DA.el('button', { class: 'card-main', 'aria-label': 'Draw: ' + lesson.title }, card);
@@ -88,7 +94,7 @@
         void star.offsetWidth;
         star.classList.add('nope');
       }, lesson.id);
-    });
+    }
   }
 
   function goHome() {

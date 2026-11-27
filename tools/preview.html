@@ -12,6 +12,8 @@
   path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   .old { stroke: #3a3a3a; stroke-width: 5; }
   .new { stroke: #ff6b1a; stroke-width: 6; }
+  .big figure { width: 420px; }
+  .big svg { width: 420px; height: 420px; }
 </style>
 <body>
 <script src="../js/core.js"></script>
@@ -19,8 +21,17 @@
 <script src="../lessons/longneck.js"></script>
 <script src="../lessons/stego.js"></script>
 <script src="../lessons/trex.js"></script>
+<script src="../lessons/triceratops.js"></script>
+<script src="../lessons/pterodactyl.js"></script>
+<script src="../lessons/bigrex.js"></script>
+<script src="../lessons/dragon.js"></script>
+<script src="../lessons/rocket.js"></script>
 <script>
+  // Add ?only=dragon to the address to see one lesson, and &big to see it larger.
+  var only = (location.search.match(/only=([\w-]+)/) || [])[1];
+  if (/[?&]big/.test(location.search)) document.body.className = 'big';
   DrawApp.lessons.forEach(function (lesson) {
+    if (only && lesson.id !== only) return;
     DrawApp.el('h2', { text: lesson.title + ' (' + lesson.id + ')' }, document.body);
     var row = DrawApp.el('div', { class: 'row' }, document.body);
     lesson.steps.concat([{ say: 'Finished picture', strokes: [] }]).forEach(function (step, i) {

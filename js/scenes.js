@@ -149,11 +149,14 @@
     '<path d="M700 440 q-26 -46 -52 -34 M700 440 q-6 -56 -30 -64 M700 440 q10 -60 34 -62 M700 440 q30 -40 54 -28"/>' +
     '</g></svg>';
 
+  // sceneData options: fly (glide through the sky instead of stomping),
+  // shout (the word in the bubble) and sound (a DrawApp.sound name).
   scenes.dino = function (host, lesson, strokes) {
+    var data = lesson.sceneData || {};
     var scene = DA.el('div', { class: 'scene scene-dino', html: DINO_LAND }, host);
-    var walker = DA.el('div', { class: 'walker' }, scene);
+    var walker = DA.el('div', { class: 'walker' + (data.fly ? ' flying' : '') }, scene);
     var hopper = DA.el('div', { class: 'hopper' }, walker);
-    var bubble = DA.el('div', { class: 'rawr', text: 'RAWR!' }, walker);
+    var bubble = DA.el('div', { class: 'rawr', text: data.shout || 'RAWR!' }, walker);
 
     var box = DA.inkBounds(strokes) || { x: 100, y: 100, w: 200, h: 200 };
     var pad = 8;
@@ -173,7 +176,8 @@
       canvas.style.height = box.h * k + 'px';
       // The land picture is pinned to the bottom of the screen; stand the dinosaur on its grass.
       var landScale = Math.min(W / 800, H / 500);
-      walker.style.bottom = Math.max(8, 62 * landScale) + 'px';
+      var grass = Math.max(8, 62 * landScale);
+      walker.style.bottom = (data.fly ? Math.max(grass + 40, H * 0.36) : grass) + 'px';
       room = Math.max(0, W - width);
       x = Math.min(x, room);
     }
@@ -198,7 +202,7 @@
 
     function roar() {
       pausedUntil = performance.now() + 1100;
-      DA.sound.roar();
+      (DA.sound[data.sound] || DA.sound.roar)();
       walker.classList.remove('roaring');
       void walker.offsetWidth; // restart the animation
       walker.classList.add('roaring');
@@ -210,6 +214,57 @@
     return {
       destroy: function () {
         alive = false;
+        clearTimeout(hello);
+        window.removeEventListener('resize', layout);
+      },
+    };
+  };
+
+  /* ---- space: the drawing floats among the stars; tap for a boost ---- */
+
+  scenes.space = function (host, lesson, strokes) {
+    var scene = DA.el('div', { class: 'scene scene-space' }, host);
+    var sky = DA.el('div', { class: 'space-stars' }, scene);
+    for (var i = 0; i < 50; i++) {
+      var star = DA.el('i', {}, sky);
+      var size = 2 + Math.random() * 4;
+      star.style.left = Math.random() * 100 + '%';
+      star.style.width = star.style.height = size + 'px';
+      star.style.animationDuration = 2.5 + Math.random() * 5 + 's';
+      star.style.animationDelay = -Math.random() * 8 + 's';
+    }
+    DA.el('div', { class: 'space-moon' }, scene);
+    var ship = DA.el('div', { class: 'ship' }, scene);
+    var floater = DA.el('div', { class: 'floater' }, ship);
+    var bubble = DA.el('div', { class: 'rawr', text: (lesson.sceneData || {}).shout || 'WHOOSH!' }, ship);
+
+    var box = DA.inkBounds(strokes) || { x: 100, y: 100, w: 200, h: 200 };
+    box = { x: box.x - 8, y: box.y - 8, w: box.w + 16, h: box.h + 16 };
+    var canvas = sprite(strokes, box, 900);
+    canvas.className = 'drawing';
+    floater.appendChild(canvas);
+
+    function layout() {
+      var size = Math.min(scene.clientWidth * 0.6, scene.clientHeight * 0.62);
+      var k = size / Math.max(box.w, box.h);
+      canvas.style.width = box.w * k + 'px';
+      canvas.style.height = box.h * k + 'px';
+    }
+    layout();
+    window.addEventListener('resize', layout);
+
+    function boost() {
+      DA.sound.whoosh();
+      scene.classList.remove('boost');
+      void scene.offsetWidth; // restart the animation
+      scene.classList.add('boost');
+    }
+    scene.addEventListener('click', boost);
+    var hello = setTimeout(boost, 1500);
+    bubble.addEventListener('animationend', function () { scene.classList.remove('boost'); });
+
+    return {
+      destroy: function () {
         clearTimeout(hello);
         window.removeEventListener('resize', layout);
       },

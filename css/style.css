@@ -122,6 +122,13 @@ button { font: inherit; color: inherit; border: 0; padding: 0; margin: 0; backgr
   padding: 14px 18px 28px;
 }
 
+.group {
+  grid-column: 1 / -1;
+  margin: 10px 4px -6px;
+  font-size: clamp(20px, 3vw, 28px);
+  color: #c9762b;
+}
+
 .card { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
 .card-main {
@@ -425,6 +432,47 @@ button { font: inherit; color: inherit; border: 0; padding: 0; margin: 0; backgr
   80% { transform: translateX(-50%) scale(1) rotate(-3deg); opacity: 1; }
   100% { transform: translateX(-50%) scale(1); opacity: 0; }
 }
+
+/* flying creatures glide and flap instead of hopping */
+.walker.flying .hopper .drawing { animation: glide 1.1s ease-in-out infinite; transform-origin: 50% 50%; }
+@keyframes glide {
+  0%, 100% { transform: translateY(0) scaleY(1) rotate(-2deg); }
+  50% { transform: translateY(-14%) scaleY(.9) rotate(2deg); }
+}
+
+/* outer space */
+.scene-space { background: linear-gradient(#1a1d5c, #4b3fa6 85%); }
+.space-stars { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.space-stars i { position: absolute; top: -3%; border-radius: 50%; background: #fff; animation: starfall 5s linear infinite; }
+@keyframes starfall { to { top: 103%; } }
+.boost .space-stars i { height: 9vh !important; border-radius: 3px; opacity: .8; }
+.space-moon {
+  position: absolute; left: 7%; bottom: 9%;
+  width: 20vmin; height: 20vmin; border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 35%, #cfc9b8 0 9%, transparent 10%),
+    radial-gradient(circle at 62% 60%, #cfc9b8 0 12%, transparent 13%),
+    radial-gradient(circle at 40% 76%, #cfc9b8 0 6%, transparent 7%),
+    #ece7d6;
+  box-shadow: 0 0 30px 4px rgba(236, 231, 214, .45);
+}
+.ship { position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%); }
+.floater { animation: float 2.6s ease-in-out infinite; }
+@keyframes float {
+  0%, 100% { transform: translate(0, 0) rotate(-2deg); }
+  50% { transform: translate(1.5%, -4%) rotate(2deg); }
+}
+.ship .drawing { display: block; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px #fff); }
+.boost .floater { animation: blastoff 1.3s ease-in; }
+@keyframes blastoff {
+  0% { transform: translateY(0) scale(1); }
+  12% { transform: translateY(5%) scale(.96, 1.04); }
+  55% { transform: translateY(-130vh) scale(1); }
+  56% { transform: translateY(130vh) scale(1); }
+  100% { transform: translateY(0) scale(1); }
+}
+.boost .ship .rawr { animation: rawr 1.3s ease-out; bottom: auto; top: 100%; }
+.ship .rawr { color: #ffd60a; text-shadow: 3px 3px 0 #1a1d5c, -3px 3px 0 #1a1d5c, 3px -3px 0 #1a1d5c, -3px -3px 0 #1a1d5c; }
 
 /* any other lesson: a happy dance */
 .scene-dance { background: radial-gradient(circle at 50% 40%, #fff7d6, #ffd98a); }
