@@ -149,12 +149,33 @@
     '<path d="M700 440 q-26 -46 -52 -34 M700 440 q-6 -56 -30 -64 M700 440 q10 -60 34 -62 M700 440 q30 -40 54 -28"/>' +
     '</g></svg>';
 
-  // sceneData options: fly (glide through the sky instead of stomping),
-  // shout (the word in the bubble) and sound (a DrawApp.sound name).
+  var SEA_LAND =
+    '<svg class="land" viewBox="0 0 800 500" preserveAspectRatio="xMidYMax meet" aria-hidden="true">' +
+    '<defs><linearGradient id="sea-water" gradientUnits="userSpaceOnUse" x1="0" y1="-150" x2="0" y2="440">' +
+    '<stop offset="0" stop-color="#8fe3ff"/><stop offset="1" stop-color="#2f8fd6"/></linearGradient></defs>' +
+    '<rect x="-600" y="-900" width="2000" height="1400" fill="url(#sea-water)"/>' +
+    '<g fill="#fff" opacity=".13"><path d="M120 -900 L300 -900 L520 500 L260 500 Z"/><path d="M520 -900 L600 -900 L900 500 L760 500 Z"/></g>' +
+    '<g class="puffs" fill="none" stroke="#fff" stroke-width="3" opacity=".8"><circle cx="150" cy="380" r="10"/><circle cx="640" cy="390" r="8"/><circle cx="420" cy="400" r="6"/></g>' +
+    '<path d="M-600 420 Q100 392 400 418 T1400 410 V520 H-600 Z" fill="#f6dc9a"/>' +
+    '<path d="M-600 446 Q300 424 800 444 T1400 438 V520 H-600 Z" fill="#ecc878"/>' +
+    '<g fill="none" stroke="#2f9e5a" stroke-width="9" stroke-linecap="round">' +
+    '<path d="M70 440 q-18 -40 0 -76 q18 -34 0 -70 M104 444 q16 -30 0 -58 q-14 -26 2 -52"/>' +
+    '<path d="M716 442 q18 -40 0 -76 q-18 -34 0 -70 M686 446 q-16 -30 0 -58 q14 -26 -2 -52"/></g>' +
+    '<g fill="#ff8a65"><circle cx="560" cy="452" r="13"/><circle cx="582" cy="446" r="9"/><circle cx="238" cy="456" r="10"/></g>' +
+    '</svg>';
+
+  // sceneData options:
+  //   fly    glide through the sky (or swim) instead of stomping
+  //   drive  roll along smoothly, for things with wheels
+  //   faces  'left' if the picture is drawn facing left (it is assumed to face right)
+  //   land   'sea' for an undersea world instead of the volcano land
+  //   shout  the word in the bubble
+  //   sound  a DrawApp.sound name
   scenes.dino = function (host, lesson, strokes) {
     var data = lesson.sceneData || {};
-    var scene = DA.el('div', { class: 'scene scene-dino', html: DINO_LAND }, host);
-    var walker = DA.el('div', { class: 'walker' + (data.fly ? ' flying' : '') }, scene);
+    var facing = data.faces === 'left' ? -1 : 1;
+    var scene = DA.el('div', { class: 'scene scene-dino' + (data.land === 'sea' ? ' scene-sea' : ''), html: data.land === 'sea' ? SEA_LAND : DINO_LAND }, host);
+    var walker = DA.el('div', { class: 'walker' + (data.fly ? ' flying' : data.drive ? ' driving' : '') }, scene);
     var hopper = DA.el('div', { class: 'hopper' }, walker);
     var bubble = DA.el('div', { class: 'rawr', text: data.shout || 'RAWR!' }, walker);
 
@@ -195,7 +216,7 @@
       }
       last = now;
       walker.style.transform = 'translateX(' + x + 'px)';
-      hopper.style.transform = 'scaleX(' + dir + ')';
+      hopper.style.transform = 'scaleX(' + dir * facing + ')';
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

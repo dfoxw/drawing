@@ -81,11 +81,18 @@
   function renderHome() {
     var list = $('lesson-list');
     list.innerHTML = '';
-    var easy = DA.lessons.filter(function (l) { return !l.tricky; });
-    var tricky = DA.lessons.filter(function (l) { return l.tricky; });
-    easy.forEach(addCard);
-    if (tricky.length) DA.el('h2', { class: 'group', text: 'Trickier' }, list);
-    tricky.forEach(addCard);
+    // Starter pictures come first with no heading, then each group under its own.
+    var groups = [], byName = {};
+    DA.lessons.forEach(function (l) {
+      var name = l.group || (l.tricky ? 'Trickier' : '');
+      if (!byName[name]) groups.push((byName[name] = { name: name, lessons: [] }));
+      byName[name].lessons.push(l);
+    });
+    groups.sort(function (a, b) { return (a.name ? 1 : 0) - (b.name ? 1 : 0); });
+    groups.forEach(function (g) {
+      if (g.name) DA.el('h2', { class: 'group', text: g.name }, list);
+      g.lessons.forEach(addCard);
+    });
 
     function addCard(lesson) {
       var done = DA.store.level(lesson.id);

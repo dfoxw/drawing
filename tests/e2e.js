@@ -186,11 +186,15 @@ async function run() {
     const mine = (await page.locator('.gallery-card .card-label').allTextContents()).filter((t) => t.includes(first.title));
     assert.strictEqual(mine.length, 1, 'no duplicate coloring page');
 
-    // Every other picture, at every level, with levels unlocking in order.
+    // Every other picture, with levels unlocking in order. The hand-made lessons are
+    // drawn at every level. The ones made from the coloring book all work the same
+    // way, so they are drawn once each.
     await page.goto(base + 'draw/index.html');
     await page.locator('#lesson-list .card').first().waitFor();
+    const fromBook = await page.evaluate(() => DrawApp.lessons.map((l) => !!l.group));
+    let made = 1;
     for (let n = 0; n < lessonCount; n++) {
-      for (const level of [1, 2, 3]) {
+      for (const level of fromBook[n] ? [1] : [1, 2, 3]) {
         if (n === 0 && level === 1) continue; // drawn above
         const stars = page.locator('.card').nth(n).locator('.star');
         assert.ok(!(await stars.nth(level - 1).getAttribute('class')).includes('locked'), `level ${level} should be open`);
@@ -199,13 +203,14 @@ async function run() {
         await page.locator('#btn-alive-home').click();
         assert.strictEqual(await page.evaluate((id) => DrawApp.store.level(id), info.id), level);
         runs++;
+        made++;
       }
     }
 
     // Drawings survive a reload. The newest 40 are kept for each kid.
     await page.reload();
     await page.locator('#btn-gallery').click();
-    const kept = Math.min(40, lessonCount * 3);
+    const kept = Math.min(40, made);
     assert.strictEqual(await page.locator('.picture-card').count(), kept);
     await page.locator('.picture-card').first().click();
     assert.ok(await page.locator('#viewer-canvas').isVisible());

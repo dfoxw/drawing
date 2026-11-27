@@ -29,6 +29,30 @@
     osc.stop(t + length + 0.05);
   }
 
+  /** One note that slides from one pitch to another. `muffle` softens buzzy sounds. */
+  function slide(type, from, to, start, length, volume, muffle) {
+    var ac = audio();
+    if (!ac) return;
+    var t = ac.currentTime + start;
+    var osc = ac.createOscillator(), gain = ac.createGain(), last = osc;
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), t + length);
+    if (muffle) {
+      var filter = ac.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = muffle;
+      osc.connect(filter);
+      last = filter;
+    }
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + Math.min(0.03, length / 3));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    last.connect(gain).connect(ac.destination);
+    osc.start(t);
+    osc.stop(t + length + 0.05);
+  }
+
   DA.sound = {
     /** Browsers only allow sound after a touch, so call this from the first tap. */
     unlock: function () { audio(); },
@@ -66,6 +90,37 @@
         osc.start(t);
         osc.stop(t + 0.3);
       });
+    },
+
+    /** An engine revving: a low buzz that climbs. */
+    vroom: function () { slide('sawtooth', 70, 190, 0, 0.9, 0.22, 500); },
+
+    /** A siren: up and down, twice. */
+    siren: function () {
+      [0, 0.5].forEach(function (t) { slide('square', 620, 930, t, 0.25, 0.08); slide('square', 930, 620, t + 0.25, 0.25, 0.08); });
+    },
+
+    /** A train whistle: two long toots. */
+    choo: function () {
+      [0, 0.45].forEach(function (t) { slide('triangle', 880, 860, t, 0.34, 0.16); slide('triangle', 1108, 1090, t, 0.34, 0.1); });
+    },
+
+    /** A robot: three square beeps. */
+    beep: function () {
+      [[660, 0], [990, 0.16], [520, 0.32]].forEach(function (b) { slide('square', b[0], b[0], b[1], 0.12, 0.09); });
+    },
+
+    /** A kitten: a little cry that rises and falls. */
+    meow: function () { slide('triangle', 620, 980, 0, 0.22, 0.16); slide('triangle', 980, 520, 0.22, 0.4, 0.16); },
+
+    /** A puppy: two short barks. */
+    woof: function () {
+      [0, 0.24].forEach(function (t) { slide('sawtooth', 320, 150, t, 0.14, 0.26, 900); });
+    },
+
+    /** Bubbles: a run of rising blips. */
+    bubble: function () {
+      [0, 0.12, 0.22, 0.36, 0.46].forEach(function (t, i) { slide('sine', 380 + i * 90, 760 + i * 120, t, 0.09, 0.16); });
     },
 
     /** A rocket boost: rushing air that rises in pitch. */

@@ -14,12 +14,16 @@ One app for small children with two things to do: learn to draw a picture step b
 
 - **Four starter pictures**: a house, a long-neck dinosaur, a stegosaurus and a T-Rex. Each has six or seven steps made of simple shapes.
 - **Five trickier pictures**: a triceratops, a pterodactyl, a roaring T-Rex, a fire-breathing dragon and a rocket. Each has nine to eleven steps with flowing curves and more detail.
+- **Twenty pictures from the coloring book**, in three groups. They are the same pictures the kids color, so a kid can learn to draw a favorite page.
+  - Things That Go: monster truck, fire truck, dump truck, police car, tractor, steam train, helicopter, airplane, submarine.
+  - Animals: lion, teddy bear, kitty cat, puppy, shark, octopus, crab.
+  - Robots, Space and Castles: robot, flying saucer, alien friend, castle.
 - **Three levels for each picture**, shown as stars. A level opens when the one before it is finished.
   1. Trace over bold dots.
   2. The dots are faint.
   3. No dots. Copy the little picture.
 - **No marks, no scores.** Nothing is ever shown as wrong. When a step has been traced, the dots fade and stars pop out. The Next button works after any line at all.
-- **A reward at the end.** The house gets smoke from its chimney, and a tap switches between day and night with glowing windows. Dinosaurs stomp across a volcano land and roar when tapped. The pterodactyl flies and screeches. The rocket floats in space and blasts off.
+- **A reward at the end.** The house gets smoke from its chimney, and a tap switches between day and night with glowing windows. Dinosaurs stomp across a volcano land and roar when tapped. The pterodactyl flies and screeches. The rocket floats in space and blasts off. Trucks drive and rev, the fire truck and police car sound a siren, the train whistles, sea creatures swim under the sea, the kitty meows, the puppy barks and the robot beeps.
 - **My Drawings.** Finished pictures are kept, the newest 40 for each kid. Each one can be watched being drawn again, brought back to life, sent to the coloring book, saved as an image, or deleted with a press and hold.
 - **For grown-ups** (the gear button): turn the voice and sounds off, open every level, or erase that kid's stars and drawings.
 
@@ -121,7 +125,28 @@ DrawApp.addLesson({
 - Keep a starter picture to about six steps, and a tricky one to twelve at most. Each step is one idea and a short sentence.
 - Open `draw/tools/preview.html` to see every step of every lesson side by side. Add `?only=dragon&big` to the address to look closely at one.
 
-The `dino` scene works for any creature: it crops the drawing and walks it across the land. Add `sceneData: { fly: true, shout: 'SCREECH!', sound: 'screech' }` to make it fly, change the word in the bubble, or change the sound. The `space` scene suits anything that flies upward. The `house` scene needs the extra `sceneData` shown in `draw/lessons/house.js`.
+The `dino` scene works for any creature or vehicle: it crops the drawing and moves it across the land. Its `sceneData` options are:
+
+| Option | What it does |
+| --- | --- |
+| `fly: true` | Glides through the air, or swims, instead of stomping |
+| `drive: true` | Rolls along smoothly, for things with wheels |
+| `faces: 'left'` | Says the picture is drawn facing left, so it still moves forwards |
+| `land: 'sea'` | An undersea world instead of the volcano land |
+| `shout: 'VROOM!'` | The word in the bubble |
+| `sound: 'vroom'` | One of the sounds in `draw/js/sound.js` |
+
+The `space` scene suits anything that flies upward. The `house` scene needs the extra `sceneData` shown in `draw/lessons/house.js`. A lesson can also name a `group`, which becomes a heading on the list of pictures.
+
+### Turning a coloring page into a drawing lesson
+
+The twenty coloring book pictures were not redrawn by hand. A small tool reads the page out of the coloring book and writes the lesson:
+
+```bash
+node draw/tools/from-coloring.js
+```
+
+It rewrites `draw/lessons/from-coloring-book.js`. To add another page, add an entry to the `BOOK` list at the top of `draw/tools/from-coloring.js`: the page's id, a title, and for each step a sentence and the numbers of the shapes drawn in that step. The tool keeps only the outlines that can be seen on the finished page, so nobody is asked to draw a line that another shape covers. Leaving a shape out of every step leaves it out of the lesson, which is how the ground and clouds were dropped. It needs [Node.js](https://nodejs.org) and nothing else.
 
 Coloring pages live in `color/color.js`, in the `PAGES` list and the page builders after it.
 

@@ -18,10 +18,32 @@ for (const file of ['draw/js/core.js', ...lessonFiles.map((f) => 'draw/lessons/'
 }
 const DA = sandbox.DrawApp;
 
-test('every lesson file registers one lesson', () => {
-  assert.strictEqual(DA.lessons.length, lessonFiles.length);
+test('every lesson file registers at least one lesson, and no two share an id', () => {
+  assert.ok(DA.lessons.length >= lessonFiles.length);
   const ids = DA.lessons.map((l) => l.id);
   assert.strictEqual(new Set(ids).size, ids.length, 'lesson ids must be unique');
+});
+
+test('the lessons made from the coloring book are up to date', () => {
+  // Running the tool again must give the same file: nobody edited the result by hand,
+  // and nobody changed the list or the coloring pages without running it.
+  const file = path.join(root, 'draw/lessons/from-coloring-book.js');
+  const before = fs.readFileSync(file, 'utf8');
+  require('node:child_process').execFileSync(process.execPath, [path.join(root, 'draw/tools/from-coloring.js')], { stdio: 'pipe' });
+  const after = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, before);
+  assert.strictEqual(after, before, 'run  node draw/tools/from-coloring.js  and commit the result');
+});
+
+test('every scene option names something that exists', () => {
+  const sound = fs.readFileSync(path.join(root, 'draw/js/sound.js'), 'utf8');
+  const scenes = fs.readFileSync(path.join(root, 'draw/js/scenes.js'), 'utf8');
+  for (const lesson of DA.lessons) {
+    if (lesson.scene) assert.ok(scenes.includes(`scenes.${lesson.scene} = function`), `${lesson.id}: no scene called ${lesson.scene}`);
+    const data = lesson.sceneData || {};
+    if (data.sound) assert.ok(new RegExp('\\b' + data.sound + ': function').test(sound), `${lesson.id}: no sound called ${data.sound}`);
+    if (data.land) assert.strictEqual(data.land, 'sea', `${lesson.id}: unknown land`);
+  }
 });
 
 test('index.html and the preview page load every lesson file', () => {
