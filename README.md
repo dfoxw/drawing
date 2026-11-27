@@ -12,6 +12,23 @@ One app for small children with two things to do: learn to draw a picture step b
 
 ## Draw
 
+Draw opens on **the world**: four places that fill up with the kid's own drawings.
+
+| Place | Who lives there |
+| --- | --- |
+| Dino Land | The six dinosaurs and the dragon |
+| Town | The house, the castle, the trucks, cars and train, the helicopter and airplane, and the pets |
+| Sea | The submarine, shark, octopus and crab |
+| Space | The rocket, flying saucer, alien and robot |
+
+- **A dotted shadow is a picture waiting to be drawn.** Tapping it starts the lesson.
+- **A finished drawing moves in and stays.** It arrives to confetti and a cheer, then walks, drives, flies or swims about with everything else the kid has drawn there.
+- **Tapping a drawing** makes its noise and opens a small card: its stars, a button to draw it again at the next level, and the crayon that sends it to the coloring book.
+- **Each place's tab counts** how many of its pictures are drawn, so it is easy to see what is missing.
+- **A plain list** of all the pictures is one tap away, on the button with four squares.
+
+The world shows the newest drawing of each picture. Each kid has their own world.
+
 - **Four starter pictures**: a house, a long-neck dinosaur, a stegosaurus and a T-Rex. Each has six or seven steps made of simple shapes.
 - **Five trickier pictures**: a triceratops, a pterodactyl, a roaring T-Rex, a fire-breathing dragon and a rocket. Each has nine to eleven steps with flowing curves and more detail.
 - **Twenty pictures from the coloring book**, in three groups. They are the same pictures the kids color, so a kid can learn to draw a favorite page.
@@ -24,8 +41,8 @@ One app for small children with two things to do: learn to draw a picture step b
   3. No dots. Copy the little picture.
 - **No marks, no scores.** Nothing is ever shown as wrong. When a step has been traced, the dots fade, stars pop out, and the next step starts by itself. Every line of the step has to be drawn first, so nobody is moved on before the last eye or wheel. The green arrow skips ahead after any line at all, and is the way forward on the three-star level, where there are no dots to check against.
 - **Full screen.** A button on the list of pictures and on the drawing page fills the whole screen, with no browser bars to tap by mistake. It is remembered while the app stays open, so coming back from the coloring book goes full screen again on the first tap. It is not offered on iPhones, which do not allow it, or when the app was opened from a home screen icon, where it already fills the screen.
-- **A reward at the end.** The house gets smoke from its chimney, and a tap switches between day and night with glowing windows. Dinosaurs stomp across a volcano land and roar when tapped. The pterodactyl flies and screeches. The rocket floats in space and blasts off. Trucks drive and rev, the fire truck and police car sound a siren, the train whistles, sea creatures swim under the sea, the kitty meows, the puppy barks and the robot beeps.
-- **My Drawings.** Finished pictures are kept, the newest 40 for each kid. Each one can be watched being drawn again, brought back to life, sent to the coloring book, saved as an image, or deleted with a press and hold.
+- **Every picture has its own noise.** Dinosaurs roar, the pterodactyl screeches, trucks rev, the fire truck and police car sound a siren, the train whistles, the kitty meows, the puppy barks and the robot beeps.
+- **My Drawings.** Finished pictures are kept, the newest 40 for each kid, and always the newest one of every picture. Each one can be watched being drawn again, played in a scene of its own, sent to the coloring book, saved as an image, or deleted with a press and hold. In its own scene the house switches between day and night with glowing windows, and the rocket blasts off.
 - **For grown-ups** (the gear button): turn the voice and sounds off, open every level, or erase that kid's stars and drawings.
 
 ## Color
@@ -139,6 +156,8 @@ The `dino` scene works for any creature or vehicle: it crops the drawing and mov
 
 The `space` scene suits anything that flies upward. The `house` scene needs the extra `sceneData` shown in `draw/lessons/house.js`. A lesson can also name a `group`, which becomes a heading on the list of pictures.
 
+A new picture finds its own home in the world. Anything with the `space` scene lives in Space, anything with `land: 'sea'` lives in the Sea, and everything else lives in Town. Add `place: 'dino'`, `'town'`, `'sea'` or `'space'` to choose. How it moves there follows the same options: `fly`, `drive`, or hopping. A picture with the `house` scene or no scene stands still, like a building.
+
 ### Turning a coloring page into a drawing lesson
 
 The twenty coloring book pictures were not redrawn by hand. A small tool reads the page out of the coloring book and writes the lesson:
@@ -165,7 +184,8 @@ Plain HTML, CSS and JavaScript. No build step and no dependencies. The app is tw
 | `draw/js/ink.js` | Finger, pen and mouse drawing on the page |
 | `draw/js/guide.js` | The dots to trace, the demo, and noticing a finished trace |
 | `draw/js/sound.js` | The voice and the sound effects, made in the browser |
-| `draw/js/scenes.js` | The come-to-life scenes |
+| `draw/js/scenes.js` | The backgrounds, and the single-drawing scenes played from My Drawings |
+| `draw/js/world.js` | The world: the four places, where everything stands, and how it moves |
 | `draw/js/app.js` | The flow between the drawing app's screens |
 | `sync/config.js` | Which cloud database family sync uses. Empty means sync is off |
 | `sync/sync.js` | Family sync: uploads local changes and brings in other devices' changes |

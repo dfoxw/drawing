@@ -91,7 +91,32 @@
     }
   }
 
+  /**
+   * Drop drawings until `max` are left. Older drawings of a picture that has been
+   * drawn again go first, so the newest drawing of every picture stays: those are
+   * the ones that live in the world.
+   */
+  DA.trimDrawings = function (gallery, max) {
+    while (gallery.length > max) {
+      var drop = 0;
+      for (var i = 0; i < gallery.length; i++) {
+        var again = false;
+        for (var j = i + 1; j < gallery.length; j++) if (gallery[j].lesson === gallery[i].lesson) { again = true; break; }
+        if (again) { drop = i; break; }
+      }
+      gallery.splice(drop, 1);
+    }
+    return gallery;
+  };
+
   DA.store = {
+    /** The newest saved drawing of each picture: { lesson id: drawing }. */
+    latest: function () {
+      var out = {};
+      load().gallery.forEach(function (g) { out[g.lesson] = g; }); // oldest first, so the newest wins
+      return out;
+    },
+
     /** Family sync wrote fresh data from another device: read it again next time. */
     reload: function () { memory = null; },
 
@@ -133,7 +158,7 @@
         strokes: strokes.map(DA.packStroke),
       };
       d.gallery.push(item);
-      while (d.gallery.length > MAX_DRAWINGS) d.gallery.shift();
+      DA.trimDrawings(d.gallery, MAX_DRAWINGS);
       persist();
       shared('drawing', item.id);
       return item;

@@ -5,6 +5,7 @@ DrawApp.addLesson({
   intro: "Let's draw a triceratops!",
   done: 'Amazing! You drew a triceratops!',
   scene: 'dino',
+  place: 'dino',
   steps: [
     {
       say: 'Draw the face. It is round at the back, with a pointy beak at the front.',

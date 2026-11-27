@@ -98,7 +98,7 @@ async function drawFirstLesson(page) {
     await page.waitForFunction((s) => DrawApp.debug.session().step > s, i, { timeout: 5000 });
   }
   await page.locator('#btn-next').click({ force: true });      // finish colouring
-  await page.locator('#alive .scene').waitFor();
+  await page.locator('#world-stage .thing.drawn').first().waitFor();   // it moves into the world
 }
 
 async function run() {
@@ -118,9 +118,10 @@ async function run() {
   await A.page.locator('#btnPickAnother').click();
   await A.page.locator('#btnGalleryHome').click();
   await A.page.locator('#btnHubDraw').click();
+  await A.page.locator('#world-stage .thing').first().waitFor();
+  await A.page.locator('#btn-view').click();                       // the plain list of pictures
   await A.page.locator('#lesson-list .card').first().waitFor();
   await drawFirstLesson(A.page);
-  await A.page.locator('#btn-alive-home').click();
   await A.page.locator('#btn-hub').click();
   await A.page.locator('#btnHubSwitch').click();
   await A.page.locator('.profile-card.add-card').click();
@@ -160,6 +161,10 @@ async function run() {
   await B.page.locator('#btnBack').click();
   await B.page.locator('#btnGalleryHome').click();
   await B.page.locator('#btnHubDraw').click();
+  await B.page.locator('#world-stage .thing').first().waitFor();
+  await B.page.locator('.place-tab[data-place="town"]').click();
+  assert.strictEqual(await B.page.locator('.thing.drawn[data-lesson="house"]').count(), 1, "the drawing lives in the tablet's world too");
+  await B.page.locator('#btn-view').click();
   await B.page.locator('#lesson-list .card').first().waitFor();
   assert.strictEqual(await B.page.locator('.star.earned').count(), 1);
   await B.page.locator('#btn-gallery').click();

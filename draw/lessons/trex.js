@@ -4,6 +4,7 @@ DrawApp.addLesson({
   intro: "Let's draw a T-Rex!",
   done: 'Roar! You drew a T-Rex!',
   scene: 'dino',
+  place: 'dino',
   steps: [
     {
       say: 'Draw a big box with round corners. That is the head.',

@@ -518,3 +518,109 @@ a.btn { text-decoration: none; }
   0%, 100% { transform: translate(-50%, -50%) rotate(-3deg); }
   50% { transform: translate(-50%, -53%) rotate(3deg); }
 }
+
+/* ---- the world: four places that fill up with drawings -------------- */
+
+/* In the world view the place fills the whole screen, and the buttons float over it. */
+.world-pane { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; background: #8fd8ff; }
+#home[data-view="world"] .bar {
+  position: absolute; top: 0; left: 0; right: 0;
+  z-index: 2200;
+  padding-top: calc(10px + env(safe-area-inset-top));
+  pointer-events: none;
+}
+#home[data-view="world"] .bar h1 { display: none; }
+#home[data-view="world"] .bar .btn, #home[data-view="world"] .bar .kid-pill { pointer-events: auto; }
+.world-stage { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; }
+.world-stage.place-space { background: #15184f; }
+.world-stage.place-sea { background: #8fe3ff; }
+.world-stage.place-sea .puffs circle { animation-name: bubbles; }
+
+/* which place: a row of round tabs, each showing how many of its pictures are drawn */
+.place-tabs {
+  position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  z-index: 2300;
+  display: flex; gap: 8px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .72);
+}
+.place-tab {
+  display: flex; align-items: center; gap: 6px;
+  height: 56px; padding: 0 14px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .14);
+  font-weight: 800;
+  color: #6b6b76;
+}
+.place-tab.on { background: var(--orange); color: #fff; }
+.place-icon { font-size: 28px; line-height: 1; }
+.place-count { font-size: 15px; }
+.place-tab.full .place-count::after { content: " \2605"; color: #ffc928; }
+.place-tab.on.full .place-count::after { color: #fff; }
+
+/* one picture in the world: a shadow waiting to be drawn, or the kid's drawing */
+.thing {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.thing .pop, .thing .mover, .thing .flip, .thing .sprite { display: block; }
+.thing .pop { transform-origin: 50% 100%; }
+.thing.hop .sprite { transform-origin: 50% 100%; animation: hop .7s ease-in-out infinite; }
+.thing.drive .sprite { animation: rumble .28s linear infinite; }
+.thing.fly .sprite { animation: glide 1.1s ease-in-out infinite; }
+.thing.float .sprite { animation: float 2.6s ease-in-out infinite; }
+.thing.picked .sprite { filter: drop-shadow(0 0 5px #ffd60a) drop-shadow(0 0 2px #ffd60a); }
+
+.thing.shadow { animation: waiting 2.6s ease-in-out infinite; }
+.thing.shadow .sprite { animation: none; filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, .95)); }
+.ghost path { fill: none; stroke: rgba(50, 56, 74, .7); stroke-width: 7; stroke-dasharray: .1 12; stroke-linecap: round; stroke-linejoin: round; }
+.place-space .ghost path { stroke: rgba(255, 255, 255, .8); }
+.place-space .thing.shadow .sprite { filter: none; }
+@keyframes waiting { 0%, 100% { opacity: .72; } 50% { opacity: 1; } }
+.thing-badge {
+  position: absolute; right: -6px; top: -10px;
+  width: 34px; height: 34px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff;
+  background: linear-gradient(135deg, #ff5a5f, #ff9f1c 35%, #4caf50 68%, #4d96ff);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .18);
+}
+.thing-badge svg { width: 62%; height: 62%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.thing .shout {
+  position: absolute; left: 50%; bottom: 100%;
+  transform: translateX(-50%) scale(0);
+  font-size: clamp(22px, 5.5vmin, 44px); font-weight: 900; white-space: nowrap;
+  color: #e63946;
+  text-shadow: 2px 2px 0 #fff, -2px 2px 0 #fff, 2px -2px 0 #fff, -2px -2px 0 #fff;
+  pointer-events: none;
+}
+.thing.shouting { z-index: 1900 !important; }
+.thing.shouting .sprite { animation: shake .14s linear 8; }
+.thing.shouting .shout { animation: rawr 1.1s ease-out; }
+.thing.arriving .pop { animation: arrive .9s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes arrive { from { transform: scale(0) rotate(-25deg); } to { transform: none; } }
+
+/* tapped a drawing: its levels, draw it again, colour it */
+.thing-card {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+  z-index: 2100;
+  display: flex; align-items: center; gap: 12px;
+  max-width: calc(100% - 16px);
+  padding: 10px 16px;
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, .16), 0 0 0 4px rgba(255, 255, 255, .6);
+}
+.thing-title { font-size: clamp(16px, 2.4vw, 24px); font-weight: 800; white-space: nowrap; }
+@media (max-width: 620px) { .thing-title { display: none; } .thing-card .star { width: 36px; height: 36px; } }
+
+/* On a narrow screen the place tabs drop below the row of buttons. */
+@media (max-width: 900px) {
+  .place-tabs { top: calc(92px + env(safe-area-inset-top)); }
+  .place-tab { height: 50px; padding: 0 11px; }
+}

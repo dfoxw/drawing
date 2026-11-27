@@ -218,8 +218,15 @@
         data.id = it.key;
         b.gallery.push(data);
         b.gallery.sort(function (x, y) { return (x.date || 0) - (y.date || 0); });
-        // A device shows the newest few. Older ones stay in the cloud.
-        while (b.gallery.length > DRAW_CAP) b.gallery.shift();
+        // A device shows the newest few. Older ones stay in the cloud. The newest drawing
+        // of every picture is kept, as in the drawing app (DrawApp.trimDrawings).
+        while (b.gallery.length > DRAW_CAP) {
+          var drop = 0;
+          for (var i = 0; i < b.gallery.length; i++) {
+            if (b.gallery.slice(i + 1).some(function (g) { return g.lesson === b.gallery[i].lesson; })) { drop = i; break; }
+          }
+          b.gallery.splice(drop, 1);
+        }
       }
       writeDraw(it.kid, b);
       return Promise.resolve(true);

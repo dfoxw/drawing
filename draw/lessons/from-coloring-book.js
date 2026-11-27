@@ -1154,6 +1154,7 @@ DrawApp.addLesson({
   tricky: true,
   intro: "Let's draw a robot!",
   done: "Beep boop! You drew a robot!",
+  place: "space",
   scene: "dino",
   sceneData: {"shout":"BEEP BOOP!","sound":"beep"},
   steps: [

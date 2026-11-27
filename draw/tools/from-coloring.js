@@ -177,7 +177,7 @@ const BOOK = [
     ['Draw two legs on each side.', 'd3', 'd4', 'd5', 'd6'],
   ] },
 
-  { page: 'big_robot', title: 'Robot', group: SPACE, done: 'Beep boop! You drew a robot!', scene: 'dino', sceneData: { shout: 'BEEP BOOP!', sound: 'beep' }, steps: [
+  { page: 'big_robot', title: 'Robot', group: SPACE, place: 'space', done: 'Beep boop! You drew a robot!', scene: 'dino', sceneData: { shout: 'BEEP BOOP!', sound: 'beep' }, steps: [
     ['Draw a big box for the body.', 12],
     ['Draw a box for the head, with a little neck.', 17, 11],
     ['Draw two round eyes, with a dot in each.', 18, 19, 'd0', 'd1'],
@@ -266,6 +266,7 @@ function build(entry) {
 
   const lesson = { id: entry.page, title: entry.title, group: entry.group, tricky: true,
     intro: `Let's draw ${/^[aeiou]/i.test(entry.title) ? 'an' : 'a'} ${entry.title.toLowerCase()}!`, done: entry.done };
+  if (entry.place) lesson.place = entry.place;
   if (entry.scene) lesson.scene = entry.scene;
   if (entry.sceneData) lesson.sceneData = entry.sceneData;
   lesson.steps = steps;

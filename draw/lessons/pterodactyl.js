@@ -5,6 +5,7 @@ DrawApp.addLesson({
   intro: "Let's draw a flying pterodactyl!",
   done: 'Amazing! You drew a pterodactyl!',
   scene: 'dino',
+  place: 'dino',
   sceneData: { fly: true, shout: 'SCREECH!', sound: 'screech' },
   steps: [
     {

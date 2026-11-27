@@ -5,6 +5,7 @@ DrawApp.addLesson({
   intro: "Let's draw a fire-breathing dragon!",
   done: 'Amazing! You drew a dragon!',
   scene: 'dino',
+  place: 'dino',
   steps: [
     {
       say: 'Draw a long round head.',

@@ -304,6 +304,10 @@
     return { destroy: function () {} };
   };
 
+  // The world (world.js) uses the same backgrounds and confetti.
+  DA.lands = { dino: DINO_LAND, sea: SEA_LAND };
+  DA.confetti = confetti;
+
   /** Start the right scene for a lesson inside `host`. Returns { destroy() }. */
   DA.playScene = function (host, lesson, strokes, opts) {
     host.innerHTML = '';

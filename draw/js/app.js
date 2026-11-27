@@ -41,6 +41,7 @@
       $('scene-host').innerHTML = '';
     }
     if (name === 'draw') fitStage();
+    if (name !== 'home') DA.world.stop();
   }
 
   function useIcon(useEl, id) { useEl.setAttribute('href', '#' + id); }
@@ -82,7 +83,49 @@
 
   /* ---- home -------------------------------------------------------- */
 
-  function renderHome() {
+  /* The home screen has two views of the same pictures: the world (the default), and a plain list. */
+  var view = 'world';
+  try { if (localStorage.getItem('dc_draw_view') === 'list') view = 'list'; } catch (e) { /* default */ }
+  function setView(v) {
+    view = v;
+    try { localStorage.setItem('dc_draw_view', v); } catch (e) { /* not remembered */ }
+  }
+
+  /** Draw the home screen. It must be on screen first, because the world measures itself. */
+  function renderHome(opts) {
+    var world = view === 'world';
+    $('home').setAttribute('data-view', view);
+    $('world').hidden = !world;
+    $('lesson-list').hidden = world;
+    $('thing-card').hidden = true;
+    useIcon($('btn-view').querySelector('use'), world ? 'i-list' : 'i-world');
+    $('btn-view').setAttribute('aria-label', world ? 'Show the list of pictures' : 'Show the world');
+    if (world) DA.world.show(opts);
+    else { DA.world.stop(); renderList(); }
+  }
+
+  /** A drawn picture was tapped in the world: offer its levels, another go, and colouring. */
+  function openThingCard(lesson, drawing) {
+    var done = DA.store.level(lesson.id);
+    $('thing-title').textContent = lesson.title;
+    starRow($('thing-stars'), done, function (level, open, star) {
+      if (open) { startLesson(lesson, level); return; }
+      star.classList.remove('nope');
+      void star.offsetWidth;
+      star.classList.add('nope');
+    }, lesson.id);
+    $('btn-thing-draw').onclick = function () { startLesson(lesson, Math.min(3, done + 1)); };
+    $('btn-thing-color').onclick = function () { colorIt(lesson, drawing.strokes, drawing.id); };
+    $('thing-card').hidden = false;
+  }
+
+  DA.world.init($('world'), $('place-tabs'), $('world-stage'), {
+    onDraw: function (lesson) { startLesson(lesson, Math.min(3, DA.store.level(lesson.id) + 1)); },
+    onOpen: openThingCard,
+    onClose: function () { $('thing-card').hidden = true; },
+  });
+
+  function renderList() {
     var list = $('lesson-list');
     list.innerHTML = '';
     // Starter pictures come first with no heading, then each group under its own.
@@ -117,12 +160,12 @@
     }
   }
 
-  function goHome() {
+  function goHome(opts) {
     DA.voice.hush();
     clearTimeout(autoNext);
     session = null;
-    renderHome();
     show('home');
+    renderHome(opts);
   }
 
   /* ---- drawing a lesson -------------------------------------------- */
@@ -306,10 +349,12 @@
     var lesson = session.lesson, level = session.level;
     var strokes = ink.strokes.slice();
     DA.store.finish(lesson.id, level);
-    var saved = DA.store.addDrawing(lesson.id, level, strokes);
+    DA.store.addDrawing(lesson.id, level, strokes);
     session = null;
     if (window.DCSync) window.DCSync.soon();   // a finished drawing goes to the family's other devices
-    openScene(lesson, strokes, level, 'home', saved.id);
+    // The drawing moves into its place in the world, to a welcome.
+    setView('world');
+    goHome({ arrive: lesson.id });
     DA.sound.fanfare();
     DA.voice.say(lesson.done || 'You did it!');
   }
@@ -554,7 +599,7 @@
     window.DCSync.onDrawWrite(function () { DA.store.reload(); });
     window.DCSync.onApplied(function () {
       if (session) return;                       // never redraw under a kid who is drawing
-      if (!$('home').hidden) renderHome();
+      if (!$('home').hidden) { if (view === 'list' || $('thing-card').hidden) renderHome(); }
       else if (!$('gallery').hidden && !viewing) renderGallery();
     });
     var syncLine = function (s) {
@@ -567,10 +612,16 @@
     window.DCSync.start();
   }
 
+  $('btn-view').addEventListener('click', function () {
+    DA.sound.unlock(); DA.sound.tap();
+    setView(view === 'world' ? 'list' : 'world');
+    renderHome();
+  });
+
   /* ---- start ------------------------------------------------------- */
 
-  renderHome();
   show('home');
+  renderHome();
 
   // Offline use: once the page has loaded, hand the list of files it needed to the
   // service worker to keep. Nothing to maintain when lessons are added.

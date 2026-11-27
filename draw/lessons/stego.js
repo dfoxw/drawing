@@ -4,6 +4,7 @@ DrawApp.addLesson({
   intro: "Let's draw a stegosaurus!",
   done: 'Wow! You drew a stegosaurus!',
   scene: 'dino',
+  place: 'dino',
   steps: [
     {
       say: 'Draw a big hill. That is the body.',
