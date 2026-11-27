@@ -94,9 +94,10 @@ async function drawFirstLesson(page) {
       for (const q of pts.slice(1)) await page.mouse.move(q[0], q[1]);
       await page.mouse.up();
     }
-    await page.locator('#btn-next').click({ force: true });
+    // A traced step moves on by itself.
+    await page.waitForFunction((s) => DrawApp.debug.session().step > s, i, { timeout: 5000 });
   }
-  await page.locator('#btn-next').click({ force: true });
+  await page.locator('#btn-next').click({ force: true });      // finish colouring
   await page.locator('#alive .scene').waitFor();
 }
 

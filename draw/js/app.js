@@ -7,8 +7,11 @@
   var PENCIL = { c: '#2b2b33', w: 6, f: 0 };
   var CRAYONS = ['#ff5a5f', '#ff9f1c', '#ffd60a', '#4caf50', '#4d96ff', '#b47aea', '#a0704a', '#ff8fc7'];
   var CRAYON_WIDTH = 24;
-  var TRACED = 0.72;   // share of a step's guide that counts as "you traced it"
+  // A step counts as drawn when most of its dots are covered overall, and a good part
+  // of each of its lines. Steps with more than MANY little lines only need the overall amount.
+  var TRACED_ALL = 0.8, TRACED_EACH = 0.5, MANY = 6;
   var REACH = 20;      // how close (in lesson units) a line must come to the guide
+  DA.AUTO_NEXT_MS = 800; // pause after the finished line before the next step starts by itself
 
   // Nobody chosen yet? The home page asks who is playing.
   if (!DA.kid) { window.location.replace('../index.html'); return; }
@@ -24,6 +27,7 @@
   var ref = new DA.StepView($('ref-svg'), 'picture');
 
   var session = null;     // the lesson being drawn
+  var autoNext = null;    // timer: move on by itself once a step has been drawn
   var liveScene = null;   // the running come-to-life scene
   var aliveFrom = 'home'; // where the scene's back button returns to
 
@@ -115,6 +119,7 @@
 
   function goHome() {
     DA.voice.hush();
+    clearTimeout(autoNext);
     session = null;
     renderHome();
     show('home');
@@ -144,9 +149,11 @@
 
   function goStep(index, before) {
     var lesson = session.lesson, steps = lesson.steps;
+    clearTimeout(autoNext);
     session.step = index;
     session.colouring = index >= steps.length;
     session.traced = false;
+    session.cheered = false;
     session.coverage = null;
     $('stage').classList.remove('traced');
 
@@ -187,14 +194,24 @@
   function updateNext() {
     var ready = session.colouring || stepHasInk();
     $('btn-next').disabled = !ready;
-    $('btn-next').classList.toggle('go', ready && (session.traced || session.level === 3 || session.colouring));
+    // With dots to trace the app moves on by itself, so Next is only a way to skip ahead.
+    // With no dots, or when colouring, Next is the way forward, so it waves.
+    $('btn-next').classList.toggle('go', ready && (session.level === 3 || session.colouring));
   }
 
-  function stepTraced() {
-    session.traced = true;
-    $('stage').classList.add('traced'); // the dots fade away and his own line is left
-    DA.sound.chime();
-    sparkle();
+  /** The step has been drawn and the finger is up: cheer, then start the next step by itself. */
+  function stepDone() {
+    if (!session.cheered) {
+      session.cheered = true;
+      $('stage').classList.add('traced'); // the dots fade away and his own line is left
+      DA.sound.chime();
+      sparkle();
+    }
+    var step = session.step;
+    clearTimeout(autoNext);
+    autoNext = setTimeout(function () {
+      if (session && session.step === step && !session.colouring) goStep(step + 1);
+    }, DA.AUTO_NEXT_MS);
   }
 
   function sparkle() {
@@ -212,29 +229,39 @@
   ink.onStart = function (stroke) {
     DA.sound.unlock();
     stroke.s = session ? session.step : 0;
+    if (session) session.strokeStart = true;
     guide.stopDemo();
     ref.stopDemo();
+    clearTimeout(autoNext); // still drawing: wait until the finger is up again
   };
 
   ink.onPoint = function (x, y) {
     var cov = session && session.coverage;
     if (!cov || session.traced) return;
-    cov.add(x, y);
-    if (cov.amount() >= TRACED) stepTraced();
+    cov.add(x, y, session.strokeStart);
+    session.strokeStart = false;
+    if (cov.complete(TRACED_ALL, TRACED_EACH, MANY)) session.traced = true;
   };
 
-  ink.onEnd = function () { if (session) updateNext(); };
+  ink.onEnd = function () {
+    if (!session) return;
+    updateNext();
+    if (session.traced) stepDone();
+  };
 
   function undo() {
     if (!session || !ink.undo()) return;
     DA.sound.tap();
+    clearTimeout(autoNext);
     // Count the trace again from the lines that are left in this step.
-    if (session.coverage && !session.traced) {
+    if (session.coverage) {
       var cov = (session.coverage = new DA.Coverage(guide.samplePoints(8), REACH));
       ink.strokes.forEach(function (s) {
         if (s.s !== session.step) return;
-        for (var i = 0; i < s.p.length; i += 2) cov.add(s.p[i], s.p[i + 1]);
+        for (var i = 0; i < s.p.length; i += 2) cov.add(s.p[i], s.p[i + 1], i === 0);
       });
+      session.traced = cov.complete(TRACED_ALL, TRACED_EACH, MANY);
+      if (!session.traced) { session.cheered = false; $('stage').classList.remove('traced'); }
     }
     updateNext();
   }
@@ -465,6 +492,61 @@
   // Keep the whole page still: no pinch zoom, no double-tap zoom, no text selection menus.
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+
+  /* ---- full screen --------------------------------------------------- */
+  // The whole drawing app can fill the screen, with no browser bars to tap by mistake.
+  // Moving between pages drops full screen, so the wish is remembered for this visit
+  // and taken up again on the first tap after coming back.
+  (function () {
+    var KEY = 'dc_draw_fullscreen';
+    var root = document.documentElement;
+    var enter = root.requestFullscreen || root.webkitRequestFullscreen;
+    var leave = document.exitFullscreen || document.webkitExitFullscreen;
+    // Opened from a home screen icon it already fills the screen.
+    var installed = window.matchMedia && window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+    var buttons = document.querySelectorAll('.btn-full');
+    if (!enter || !leave || installed) return; // not possible here (iPhones, for one): keep the buttons hidden
+
+    var leavingPage = false;
+    function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+    function wish(on) { try { if (on) sessionStorage.setItem(KEY, '1'); else sessionStorage.removeItem(KEY); } catch (e) { /* not remembered */ } }
+    function wished() { try { return sessionStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
+    function go() {
+      try { var asked = enter.call(root); if (asked && asked.catch) asked.catch(function () { /* the browser said no */ }); } catch (e) { /* same */ }
+    }
+    function refresh() {
+      var full = isFull();
+      Array.prototype.forEach.call(buttons, function (b) {
+        b.hidden = false;
+        b.setAttribute('aria-label', full ? 'Leave full screen' : 'Full screen');
+        useIcon(b.querySelector('use'), full ? 'i-unfull' : 'i-full');
+      });
+      fitStage();
+    }
+    Array.prototype.forEach.call(buttons, function (b) {
+      b.addEventListener('click', function () {
+        DA.sound.tap();
+        if (isFull()) { wish(false); try { leave.call(document); } catch (e) { /* already out */ } }
+        else { wish(true); go(); }
+      });
+    });
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (name) {
+      document.addEventListener(name, function () {
+        // Left with the Escape key or a swipe: that is a wish too. Leaving the page is not.
+        if (!isFull() && !leavingPage) wish(false);
+        refresh();
+      });
+    });
+    window.addEventListener('pagehide', function () { leavingPage = true; });
+    window.addEventListener('pageshow', function () { leavingPage = false; });
+    // Browsers only allow full screen from a tap, so wait for the first one.
+    function resume() {
+      document.removeEventListener('pointerup', resume, true);
+      if (wished() && !isFull()) go();
+    }
+    document.addEventListener('pointerup', resume, true);
+    refresh();
+  })();
 
   /* ---- family sync -------------------------------------------------- */
   // Stars and drawings from the family's other devices arrive through ../sync/sync.js.

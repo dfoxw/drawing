@@ -55,13 +55,34 @@ async function drawLesson(page, n, level, opts = {}) {
   assert.ok(Math.abs(box.width - box.height) < 1 && box.width > 250, `page is ${box.width} x ${box.height}`);
   assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= screen.width && box.y + box.height <= screen.height);
 
+  // The real pause before moving on is kept for one run. The rest are sped up to save time.
+  const pause = opts.realPace ? await page.evaluate(() => DrawApp.AUTO_NEXT_MS) : await page.evaluate(() => (DrawApp.AUTO_NEXT_MS = 120));
+  const onStep = () => page.evaluate(() => DrawApp.debug.session().step);
+
   for (let step = 0; step < info.steps; step++) {
     assert.ok(await page.locator('#btn-next').isDisabled(), 'Next waits until something is drawn');
-    await traceStep(page, step);
-    const traced = await page.evaluate(() => DrawApp.debug.session().traced);
-    // With dots to follow, a full trace is noticed. With no dots, nothing is judged.
-    assert.strictEqual(traced, level < 3, `${info.id} level ${level} step ${step + 1}: traced = ${traced}`);
-    await page.locator('#btn-next').click({ force: true });
+    const lines = await page.evaluate((i) => DrawApp.debug.session().lesson.steps[i].strokes.length, step);
+    if (opts.realPace && level < 3 && lines >= 2 && lines <= 6) {
+      // Drawing only the first of several lines is not a finished step: nothing moves on.
+      await traceStep(page, step, 1);
+      await page.waitForTimeout(pause + 400);
+      assert.strictEqual(await onStep(), step, `${info.id} step ${step + 1} moved on with lines still to draw`);
+      await traceStep(page, step, lines, 1);
+    } else {
+      await traceStep(page, step);
+    }
+    if (level < 3) {
+      // With dots to follow, a finished step moves on by itself: no button to press.
+      await page.waitForFunction((s) => { const x = DrawApp.debug.session(); return x && x.step > s; }, step, { timeout: 5000 })
+        .catch(() => { throw new Error(`${info.id} level ${level} step ${step + 1} did not move on by itself`); });
+    } else {
+      // With no dots nothing is judged, so nothing moves until Next is tapped.
+      if (step === 0) {
+        await page.waitForTimeout(pause + 300);
+        assert.strictEqual(await onStep(), 0, 'the three-star level waits for Next');
+      }
+      await page.locator('#btn-next').click({ force: true });
+    }
   }
 
   assert.ok(await page.locator('#palette').isVisible());
@@ -80,8 +101,8 @@ async function drawLesson(page, n, level, opts = {}) {
   return info;
 }
 
-// Draw over each line of a step with a slightly wobbly hand.
-async function traceStep(page, stepIndex) {
+// Draw over the lines of a step with a slightly wobbly hand. `count` and `from` pick some of the lines.
+async function traceStep(page, stepIndex, count, from) {
   const strokes = await page.evaluate((i) => {
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.body.appendChild(document.createElementNS(NS, 'svg'));
@@ -100,7 +121,7 @@ async function traceStep(page, stepIndex) {
     return out;
   }, stepIndex);
   let t = 0;
-  for (const pts of strokes) {
+  for (const pts of strokes.slice(from || 0, count === undefined ? undefined : count)) {
     const wobble = (q) => [q[0] + Math.sin((t += 0.4)) * 3, q[1] + Math.cos(t * 0.7) * 3];
     await page.mouse.move(...wobble(pts[0]));
     await page.mouse.down();
@@ -138,8 +159,25 @@ async function run() {
     const lessonCount = await page.evaluate(() => DrawApp.lessons.length);
     assert.strictEqual(await page.locator('.card').count(), lessonCount);
 
+    // Full screen: one tap to fill the screen, and it comes back by itself after visiting another page.
+    const isFull = () => page.evaluate(() => !!document.fullscreenElement);
+    await page.locator('#home .btn-full').click();
+    await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 });
+    await page.locator('#btn-hub').click();
+    await page.locator('#hubScreen.active').waitFor();
+    await page.locator('#btnHubDraw').click();
+    await page.locator('#lesson-list .card').first().waitFor();
+    assert.strictEqual(await isFull(), false, 'a new page starts out of full screen');
+    await page.locator('#home h1').click();                       // the first tap anywhere
+    await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 });
+    await page.locator('#home .btn-full').click();                // and one tap to leave it again
+    await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 });
+    await page.locator('#home h1').click();
+    await page.waitForTimeout(200);
+    assert.strictEqual(await isFull(), false, 'leaving full screen is remembered too');
+
     // Draw the first picture, then send it to the coloring book.
-    const first = await drawLesson(page, 0, 1, { colour: true });
+    const first = await drawLesson(page, 0, 1, { colour: true, realPace: true });
     runs++;
     await page.locator('#btn-alive-color').click();
     await page.locator('#workspaceScreen.active').waitFor();

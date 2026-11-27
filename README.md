@@ -22,7 +22,8 @@ One app for small children with two things to do: learn to draw a picture step b
   1. Trace over bold dots.
   2. The dots are faint.
   3. No dots. Copy the little picture.
-- **No marks, no scores.** Nothing is ever shown as wrong. When a step has been traced, the dots fade and stars pop out. The Next button works after any line at all.
+- **No marks, no scores.** Nothing is ever shown as wrong. When a step has been traced, the dots fade, stars pop out, and the next step starts by itself. Every line of the step has to be drawn first, so nobody is moved on before the last eye or wheel. The green arrow skips ahead after any line at all, and is the way forward on the three-star level, where there are no dots to check against.
+- **Full screen.** A button on the list of pictures and on the drawing page fills the whole screen, with no browser bars to tap by mistake. It is remembered while the app stays open, so coming back from the coloring book goes full screen again on the first tap. It is not offered on iPhones, which do not allow it, or when the app was opened from a home screen icon, where it already fills the screen.
 - **A reward at the end.** The house gets smoke from its chimney, and a tap switches between day and night with glowing windows. Dinosaurs stomp across a volcano land and roar when tapped. The pterodactyl flies and screeches. The rocket floats in space and blasts off. Trucks drive and rev, the fire truck and police car sound a siren, the train whistles, sea creatures swim under the sea, the kitty meows, the puppy barks and the robot beeps.
 - **My Drawings.** Finished pictures are kept, the newest 40 for each kid. Each one can be watched being drawn again, brought back to life, sent to the coloring book, saved as an image, or deleted with a press and hold.
 - **For grown-ups** (the gear button): turn the voice and sounds off, open every level, or erase that kid's stars and drawings.

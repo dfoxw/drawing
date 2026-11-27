@@ -198,6 +198,7 @@ a.btn { text-decoration: none; }
   padding: 8px 16px 12px 10px;
 }
 .say .btn { --btn: 58px; border-radius: 20px; }
+.say .btn-full { --btn: 46px; border-radius: 16px; box-shadow: none; background: #f4efe2; }
 #say-text { flex: 1; margin: 0; font-size: clamp(18px, 2.7vw, 30px); font-weight: 800; line-height: 1.15; }
 
 .dots { display: flex; gap: 7px; align-items: center; }
@@ -294,6 +295,7 @@ a.btn { text-decoration: none; }
 @media (max-height: 520px) and (orientation: landscape) {
   .btn-big { --btn: 88px; }
   .say .btn { --btn: 48px; }
+  .say .btn-full { --btn: 40px; }
   .palette { gap: 6px; }
 }
 

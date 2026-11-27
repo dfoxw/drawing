@@ -46,18 +46,22 @@
     this.dot = DA.svg('circle', { r: 9, class: 'sv-tip' }, svg);
   };
 
-  /** Points along the current step's lines, used to notice when they have been traced. */
+  /**
+   * Points along the current step's lines, used to notice when they have been traced.
+   * Returns { pts: [x, y, ...], lines: [[first point, how many], ...] }, one entry per line.
+   */
   StepView.prototype.samplePoints = function (spacing) {
-    var pts = [];
+    var pts = [], lines = [];
     this.paths.forEach(function (path) {
       var len = path.getTotalLength();
       var n = Math.max(1, Math.round(len / spacing));
+      lines.push([pts.length / 2, n + 1]);
       for (var i = 0; i <= n; i++) {
         var pt = path.getPointAtLength((len * i) / n);
         pts.push(pt.x, pt.y);
       }
     });
-    return pts;
+    return { pts: pts, lines: lines };
   };
 
   StepView.prototype.stopDemo = function () {
@@ -110,25 +114,75 @@
   /**
    * Coverage: keeps count of how much of a step's guide has been drawn over.
    * It never judges stray marks. It only notices success.
+   *
+   * Two counts are kept. The generous one says how much of the step is covered at all:
+   * any dot the finger passes near. The careful one says which line each bit of drawing
+   * belongs to, so a finger tracing the door is not also credited with the doorknob
+   * beside it: a point only counts for the line it is closest to.
    */
-  function Coverage(points, reach) {
-    this.pts = points;
-    this.hit = new Uint8Array(points.length / 2);
-    this.count = 0;
+  function Coverage(samples, reach) {
+    var n = samples.pts.length / 2, self = this;
+    this.pts = samples.pts;
+    this.lines = samples.lines;
+    this.reach = reach;
     this.reach2 = reach * reach;
+    this.hit = new Uint8Array(n);                  // generous: anything passed near
+    this.own = new Uint8Array(n);                  // careful: credited to its own line
+    this.began = new Uint8Array(this.lines.length); // a stroke was started on this line
+    this.count = 0;
+    this.lineOf = new Uint16Array(n);
+    this.lines.forEach(function (line, L) { for (var k = 0; k < line[1]; k++) self.lineOf[line[0] + k] = L; });
+    this._near = new Float32Array(this.lines.length);
   }
 
-  Coverage.prototype.add = function (x, y) {
-    var p = this.pts, hit = this.hit;
-    for (var i = 0; i < hit.length; i++) {
-      if (hit[i]) continue;
-      var dx = p[i * 2] - x, dy = p[i * 2 + 1] - y;
-      if (dx * dx + dy * dy <= this.reach2) { hit[i] = 1; this.count++; }
+  /** A point was drawn. `starting` is true for the first point of a stroke. */
+  Coverage.prototype.add = function (x, y, starting) {
+    var p = this.pts, hit = this.hit, near = this._near, n = hit.length;
+    var best = Infinity, bestLine = -1, i, L, dx, dy, d2;
+    for (L = 0; L < near.length; L++) near[L] = Infinity;
+    for (i = 0; i < n; i++) {
+      dx = p[i * 2] - x; dy = p[i * 2 + 1] - y; d2 = dx * dx + dy * dy;
+      if (d2 <= this.reach2 && !hit[i]) { hit[i] = 1; this.count++; }
+      L = this.lineOf[i];
+      if (d2 < near[L]) near[L] = d2;
+      if (d2 < best) { best = d2; bestLine = L; }
+    }
+    if (best > this.reach2) return;
+    if (starting) this.began[bestLine] = 1;
+    // Credit the closest line, and any other line just as close (where lines cross or touch).
+    var limit = Math.sqrt(best) + 3;
+    limit *= limit;
+    for (L = 0; L < near.length; L++) {
+      if (near[L] > limit) continue;
+      var first = this.lines[L][0], len = this.lines[L][1];
+      for (i = first; i < first + len; i++) {
+        dx = p[i * 2] - x; dy = p[i * 2 + 1] - y;
+        if (dx * dx + dy * dy <= this.reach2) this.own[i] = 1;
+      }
     }
   };
 
   Coverage.prototype.amount = function () {
     return this.hit.length ? this.count / this.hit.length : 0;
+  };
+
+  /**
+   * Has the whole step been drawn? Most of the dots overall must be covered (`all`),
+   * and so must a good part of every single line (`each`), so a kid is never moved
+   * on before drawing the last eye or wheel. A very short line, such as a dot for an
+   * eye, also needs a stroke of its own. Steps made of lots of little lines
+   * (more than `many`) only need the overall amount.
+   */
+  Coverage.prototype.complete = function (all, each, many) {
+    if (!this.hit.length || this.amount() < all) return false;
+    if (this.lines.length > many) return true;
+    for (var L = 0; L < this.lines.length; L++) {
+      var first = this.lines[L][0], n = this.lines[L][1], got = 0;
+      for (var k = 0; k < n; k++) got += this.own[first + k];
+      if (got / n < each) return false;
+      if (n <= 5 && !this.began[L]) return false;
+    }
+    return true;
   };
 
   DA.Coverage = Coverage;

@@ -32,6 +32,8 @@
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
   <symbol id="i-crayon" viewBox="0 0 24 24"><path d="M4.5 19.5 6 14 15.5 4.5l4 4L10 18l-5.5 1.5zM13 7l4 4M6 14l4 4"/></symbol>
   <symbol id="i-door" viewBox="0 0 24 24"><path d="M10 6 4 12l6 6M4.5 12H16M14 4.5h5.5v15H14"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9.5V4h5.5M14.5 4H20v5.5M20 14.5V20h-5.5M9.5 20H4v-5.5"/></symbol>
+  <symbol id="i-unfull" viewBox="0 0 24 24"><path d="M9.5 4v5.5H4M20 9.5h-5.5V4M14.5 20v-5.5H20M4 14.5h5.5V20"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1-4.5-4.3 6.1-.8z"/></symbol>
 </svg>
 
@@ -47,6 +49,7 @@
       <h1>Let's Draw!</h1>
       <div class="bar-side bar-end">
         <button id="btn-grownups" class="btn btn-small btn-quiet" aria-label="For grown-ups"><svg><use href="#i-gear"/></svg></button>
+        <button class="btn btn-blue btn-full" aria-label="Full screen" hidden><svg><use href="#i-full"/></svg></button>
         <button id="btn-gallery" class="btn btn-purple" aria-label="My drawings"><svg><use href="#i-pictures"/></svg></button>
       </div>
     </header>
@@ -59,6 +62,7 @@
       <button id="btn-say" class="btn btn-blue" aria-label="Say it again"><svg><use href="#i-sound"/></svg></button>
       <p id="say-text" aria-live="polite"></p>
       <div id="dots" class="dots" aria-hidden="true"></div>
+      <button class="btn btn-quiet btn-full" aria-label="Full screen" hidden><svg><use href="#i-full"/></svg></button>
     </div>
     <div class="side side-a">
       <button id="btn-leave" class="btn btn-small btn-quiet hold" aria-label="Back to the start. Press and hold."><svg><use href="#i-home"/></svg></button>
@@ -131,7 +135,7 @@
         <li><b>Two stars:</b> the dots are faint.</li>
         <li><b>Three stars:</b> no dots. Copy the little picture.</li>
       </ul>
-      <p>Nothing is marked right or wrong. Tap the little picture or the speaker to see and hear a step again. Finished drawings are kept on this device only.</p>
+      <p>Nothing is marked right or wrong. When a step has been traced, the next one starts by itself. The green arrow skips ahead, and is the way forward on the three-star level. Tap the little picture or the speaker to see and hear a step again.</p>
       <p>The crayon button sends a finished drawing to the coloring book, where it joins My Pictures as a page to color.</p>
       <p id="sync-line" class="tip" hidden></p>
       <p class="tip">Tip: on a tablet, use the browser menu to add this page to the home screen. It then opens full screen and works without internet.</p>
