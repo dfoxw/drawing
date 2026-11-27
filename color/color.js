@@ -135,6 +135,21 @@
     }
   };
 
+  // ---------- Family sync: every change made here is passed on to sync/sync.js ----------
+  // (Changes that arrive from other devices are written by sync.js itself, so they are not echoed back.)
+  var Sync = window.DCSync || null;
+  (function () {
+    var put = DB.put, del = DB.del;
+    DB.put = function (storeName, obj) {
+      if (Sync) Sync.noteStore(storeName, obj.id || obj.key, false);
+      return put.call(DB, storeName, obj);
+    };
+    DB.del = function (storeName, key) {
+      if (Sync) Sync.noteStore(storeName, key, true);
+      return del.call(DB, storeName, key);
+    };
+  })();
+
   // =======================================================================
   // 3. WEB AUDIO SYNTHESIZER & WEB SPEECH VOICE GREETINGS
   // =======================================================================
@@ -1966,6 +1981,7 @@
   function removeProfile(p) {
     profiles = profiles.filter(function (x) { return x.id !== p.id; });
     DB.del('profiles', p.id);
+    if (Sync) Sync.forgetDraw(p.id);
     try {
       localStorage.removeItem(DRAW_KEY + p.id);
       if ((JSON.parse(localStorage.getItem(KID_KEY)) || {}).id === p.id) localStorage.removeItem(KID_KEY);
@@ -2248,6 +2264,7 @@
 
   function backToGallery() {
     saveNow();
+    if (Sync) Sync.soon();   // a finished page goes to the family's other devices straight away
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
     S.page = null;
     renderGallery();
@@ -2714,13 +2731,16 @@
         mine.progress = mine.progress || {};
         mine.gallery = Array.isArray(mine.gallery) ? mine.gallery : [];
         Object.keys(theirs.progress || {}).forEach(function (lesson) {
-          mine.progress[lesson] = Math.max(mine.progress[lesson] || 0, theirs.progress[lesson] || 0);
+          var before = mine.progress[lesson] || 0;
+          mine.progress[lesson] = Math.max(before, theirs.progress[lesson] || 0);
+          if (Sync && mine.progress[lesson] > before) Sync.touch('star:' + kidId + ':' + lesson);
         });
         var have = {};
         mine.gallery.forEach(function (g) { have[g.id] = true; });
         (Array.isArray(theirs.gallery) ? theirs.gallery : []).forEach(function (g) {
           if (!g || !g.id || !Array.isArray(g.strokes) || have[g.id]) return;
           mine.gallery.push(g); added++;
+          if (Sync) Sync.touch('drawing:' + kidId + ':' + g.id);
         });
         mine.gallery.sort(function (a, b) { return (a.date || 0) - (b.date || 0); });
         localStorage.setItem(DRAW_KEY + kidId, JSON.stringify(mine));
@@ -2811,8 +2831,84 @@
     }).then(function (drawnPage) {
       renderProfiles();
       route(drawnPage);
+      if (Sync) { Sync.onApplied(reloadFromDisk); Sync.start(); }
     });
   }
+
+  // ---------- Family sync: fresh data arrived from another device ----------
+  // sync.js has already written it to the database. Read it back into memory
+  // and redraw whichever list is on screen. A page being colored is left alone.
+  function reloadFromDisk() {
+    return Promise.all([DB.getAll('profiles'), DB.getAll('artworks'), DB.getAll('customPages')]).then(function (res) {
+      profiles = DEFAULT_PROFILES.slice();
+      res[0].forEach(function (p) { if (!isDefaultProfile(p.id) && p.name) profiles.push(p); });
+      var fresh = {};
+      res[1].forEach(function (a) { if (a && a.key) fresh[a.key] = a; });
+      ART = fresh;
+      var stored = {};
+      res[2].forEach(function (c) { stored[c.key] = c; });
+      CUSTOM_PAGES = CUSTOM_PAGES.filter(function (pg) {
+        if (stored[pg.id]) return true;
+        delete PAGE_BY_ID[pg.id];
+        return false;
+      });
+      var added = res[2].filter(function (c) { return !PAGE_BY_ID[c.key]; }).sort(function (a, b) { return a.key < b.key ? -1 : 1; });
+      return Promise.all(added.map(addCustomPage));
+    }).then(function () {
+      var active = ['profileScreen', 'hubScreen', 'galleryScreen', 'workspaceScreen'].filter(function (id) { return $(id).classList.contains('active'); })[0];
+      if (S.profile && !profiles.some(function (p) { return p.id === S.profile.id; }) && active !== 'workspaceScreen') {
+        S.profile = null;   // this kid was removed on another device
+        renderProfiles(); showView('profileScreen');
+        return;
+      }
+      if (active === 'profileScreen') renderProfiles();
+      else if (active === 'hubScreen') showHub();
+      else if (active === 'galleryScreen') { var y = window.scrollY || 0; renderGallery(); window.scrollTo(0, y); }
+    });
+  }
+
+  // ---------- Family sync: the grown-ups' panel ----------
+  (function () {
+    function ago(ms) {
+      var min = Math.round((Date.now() - ms) / 60000);
+      if (min < 1) return 'just now';
+      if (min < 60) return min + (min === 1 ? ' minute ago' : ' minutes ago');
+      var h = Math.round(min / 60);
+      return h < 24 ? h + (h === 1 ? ' hour ago' : ' hours ago') : Math.round(h / 24) + ' days ago';
+    }
+    function describe(s) {
+      var waiting = s.waiting ? ' ' + s.waiting + (s.waiting === 1 ? ' change is' : ' changes are') + ' waiting to upload.' : '';
+      if (s.mode === 'unset') return 'Family sync is not set up for this app yet. Everything is saved on this device only. The README explains how to set it up.';
+      if (s.mode === 'off') return 'Off on this device. Everything is saved on this device only.';
+      if (s.mode === 'syncing') return 'Syncing now...';
+      if (s.mode === 'offline') return 'On, but there is no internet right now. Everything is saved on this device and will upload later.' + waiting;
+      if (s.mode === 'denied') return 'The cloud did not accept this family password. Check that it matches the one in your database rules.';
+      if (s.mode === 'error') return 'The cloud could not be reached properly (' + s.error + '). Everything is still saved on this device.' + waiting;
+      return 'On. ' + (s.last ? 'Last synced ' + ago(s.last) + '.' : 'Not synced yet.') + waiting;
+    }
+    function refresh() {
+      var s = Sync ? Sync.status() : { mode: 'unset', waiting: 0 };
+      var on = s.mode !== 'unset' && s.mode !== 'off';
+      $('syncStatus').textContent = describe(s);
+      $('syncSetup').style.display = s.mode === 'off' ? 'block' : 'none';
+      $('btnSyncOn').style.display = s.mode === 'off' ? 'inline-flex' : 'none';
+      $('btnSyncNow').style.display = on ? 'inline-flex' : 'none';
+      $('btnSyncOff').style.display = on ? 'inline-flex' : 'none';
+      $('btnSync').textContent = '☁️ Family Sync' + (s.mode === 'unset' ? '' : on ? (s.mode === 'denied' || s.mode === 'error' ? ': Problem' : s.mode === 'offline' ? ': Offline' : ': On') : ': Off');
+    }
+    $('btnSync').addEventListener('click', function () { refresh(); $('syncModal').classList.add('open'); });
+    $('btnSyncClose').addEventListener('click', function () { $('syncModal').classList.remove('open'); });
+    $('btnSyncOn').addEventListener('click', function () {
+      if (!Sync.turnOn($('syncPassword').value)) { toast('Use at least 8 letters or numbers.'); $('syncPassword').focus(); return; }
+      $('syncPassword').value = '';
+      refresh();
+    });
+    $('syncPassword').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnSyncOn').click(); });
+    $('btnSyncNow').addEventListener('click', function () { Sync.syncNow(); });
+    $('btnSyncOff').addEventListener('click', function () { Sync.turnOff(); refresh(); });
+    if (Sync) Sync.onStatus(refresh);
+    refresh();
+  })();
 
   // ---------- Draw & Color: arriving from the drawing app ----------
   // "Color it" in the drawing app leaves the drawing here as line art.

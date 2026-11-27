@@ -84,3 +84,27 @@ test('the home page and the drawing app agree on how they talk to each other', (
   assert.ok(shell.includes("'lets-draw-v1:'") && core.includes("'lets-draw-v1'"), 'drawing data key');
   assert.ok(shell.includes("'dc_pending_page'") && app.includes("'dc_pending_page'"), 'hand-off key');
 });
+
+test('family sync reads and writes the same places as the two pages', () => {
+  const sync = fs.readFileSync(path.join(root, 'sync/sync.js'), 'utf8');
+  const shell = fs.readFileSync(path.join(root, 'color/color.js'), 'utf8');
+  const core = fs.readFileSync(path.join(root, 'draw/js/core.js'), 'utf8');
+  assert.ok(sync.includes("'lets-draw-v1:'"), 'drawing data key');
+  assert.ok(sync.includes("'TheColoringBookDB_v1'") && shell.includes("'TheColoringBookDB_v1'"), 'database name');
+  // Both sides must agree on how many drawings a device keeps per kid.
+  const cap = (text, name) => Number(new RegExp(name + ' = (\\d+)').exec(text)[1]);
+  assert.strictEqual(cap(sync, 'DRAW_CAP'), cap(core, 'MAX_DRAWINGS'));
+  for (const page of ['index.html', 'draw/index.html']) {
+    const html = fs.readFileSync(path.join(root, page), 'utf8');
+    assert.ok(/sync\/config\.js[\s\S]*sync\/sync\.js/.test(html), `${page} loads the sync settings before sync.js`);
+  }
+});
+
+test('the sync settings file ships valid', () => {
+  const box = { window: {} };
+  vm.createContext(box);
+  vm.runInContext(fs.readFileSync(path.join(root, 'sync/config.js'), 'utf8'), box);
+  const cfg = box.window.DC_SYNC_CONFIG;
+  assert.ok(cfg && typeof cfg.projectId === 'string' && typeof cfg.apiKey === 'string');
+  assert.ok(!('password' in cfg) && !('family' in cfg), 'the family password never goes in this file');
+});

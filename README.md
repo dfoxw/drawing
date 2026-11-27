@@ -34,9 +34,54 @@ One app for small children with two things to do: learn to draw a picture step b
 ## For grown-ups
 
 - **Kids** are added and removed on the Who's playing screen. Removing a kid removes their colored pages, stars and drawings.
+- **Family Sync** keeps every device the same without any files to move. It is off until it is set up. See the next section.
 - **Export Backup** saves every kid's colored pages, uploaded pictures, stars and drawings into one file. **Import Backup** merges such a file into another device without replacing newer work.
 - **Mute** is shared: turning the sound off in one half of the app turns it off in the other.
-- Everything is stored on each device separately. Clearing the browser's site data removes it.
+- Everything is always stored on the device first. Clearing the browser's site data removes that copy.
+
+## Family sync
+
+With family sync on, a picture colored on the tablet shows up on the laptop, and stars earned on the laptop show up on the tablet. Nobody has to export or import anything.
+
+- **Every device keeps its own full copy.** The app works exactly the same with no internet. Changes made offline are uploaded the next time there is internet.
+- **The newest change wins** when the same page was colored on two devices. Stars are the exception: the higher level always wins, so a kid can never lose a star.
+- **Deleting is shared too.** A drawing or kid removed on one device is removed on the others.
+- **Turning it on uploads what is already there,** including anything brought in with Import Backup. Turning it off deletes nothing.
+
+Not shared: the "Get My Picture Back" copy, the mute and open-every-level settings, and any single colored page bigger than about one megabyte, which is rare.
+
+### Setting it up, once
+
+The shared copy lives in a free Google Firebase database that you own. Setting it up takes about ten minutes.
+
+1. Go to <https://console.firebase.google.com> and sign in with a Google account. Create a project. Any name will do, and Analytics can be off.
+2. In the left menu open **Build**, then **Firestore Database**. Choose **Create database**, pick a location near you, and start in **production mode**.
+3. Choose a **family password**: lowercase letters, numbers and dashes, at least twelve characters. Treat it like a house key.
+4. Open the database's **Rules** tab, replace everything there with the rules below, put your family password between the quotes, and choose **Publish**.
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /families/{family}/items/{item} {
+      allow read, write: if family == 'put-your-family-password-here';
+    }
+  }
+}
+```
+
+5. Open **Project settings** (the gear), and under **Your apps** add a **Web app**. Firebase then shows a block of settings. Two of them are needed: `projectId` and `apiKey`.
+6. Put those two values into `sync/config.js` in this repository. They identify the database. They are not passwords, and are safe to commit.
+7. On each device, open the app, and on the Who's playing screen choose **Family Sync**. Type the family password and choose **Turn On**.
+
+The button then shows **On**, **Offline** or **Problem**. Tapping it says when the last sync was and how many changes are waiting.
+
+### Good to know
+
+- **Who can see the pictures.** The kids' first names and pictures are stored in your Firebase project. Anyone who has both the project ID, which is public in this repository, and the family password could read or change them. Choose a long password and do not share it.
+- **Cost.** At the time of writing the free Firebase plan allows 1 GB stored, 50,000 reads a day and 20,000 writes a day. A family is far inside that. Checking for news costs one read.
+- **Changing the family password** means changing it in the rules, then turning sync off and on again on each device.
+- **Clocks.** "Newest" is judged by each device's own clock, so a device with a badly wrong date can win when it should not.
 
 ## How to use it
 
@@ -96,6 +141,8 @@ Plain HTML, CSS and JavaScript. No build step and no dependencies. The app is tw
 | `draw/js/sound.js` | The voice and the sound effects, made in the browser |
 | `draw/js/scenes.js` | The come-to-life scenes |
 | `draw/js/app.js` | The flow between the drawing app's screens |
+| `sync/config.js` | Which cloud database family sync uses. Empty means sync is off |
+| `sync/sync.js` | Family sync: uploads local changes and brings in other devices' changes |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Home screen icon and offline use |
 
 The two pages talk through the browser's storage:
@@ -107,6 +154,8 @@ The two pages talk through the browser's storage:
 | `tcb_muted` | localStorage | Sound on or off, for the whole app |
 | `dc_pending_page` | sessionStorage | A drawing on its way to the coloring book |
 | `TheColoringBookDB_v1` | IndexedDB | Kids, colored pages and My Pictures |
+| `dc_sync_family` | localStorage | The family password, on this device |
+| `dc_sync_state` | localStorage | When each shared item last changed, and what still has to upload |
 
 ## Tests
 
@@ -122,4 +171,10 @@ npm install --no-save playwright
 
 ```bash
 node tests/e2e.js
+```
+
+A third test checks family sync with three browsers acting as three devices: uploading what is already there, a new device receiving everything, deleting, playing with no internet, the star rule and a wrong password. It talks to a stand-in for the cloud database, `tests/mock-cloud.js`, so it needs no account.
+
+```bash
+node tests/sync-e2e.js
 ```

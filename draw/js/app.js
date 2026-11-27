@@ -274,6 +274,7 @@
     DA.store.finish(lesson.id, level);
     var saved = DA.store.addDrawing(lesson.id, level, strokes);
     session = null;
+    if (window.DCSync) window.DCSync.soon();   // a finished drawing goes to the family's other devices
     openScene(lesson, strokes, level, 'home', saved.id);
     DA.sound.fanfare();
     DA.voice.say(lesson.done || 'You did it!');
@@ -457,6 +458,25 @@
   // Keep the whole page still: no pinch zoom, no double-tap zoom, no text selection menus.
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+
+  /* ---- family sync -------------------------------------------------- */
+  // Stars and drawings from the family's other devices arrive through ../sync/sync.js.
+  if (window.DCSync) {
+    window.DCSync.onDrawWrite(function () { DA.store.reload(); });
+    window.DCSync.onApplied(function () {
+      if (session) return;                       // never redraw under a kid who is drawing
+      if (!$('home').hidden) renderHome();
+      else if (!$('gallery').hidden && !viewing) renderGallery();
+    });
+    var syncLine = function (s) {
+      var words = { ok: 'on', idle: 'on', syncing: 'syncing now', offline: 'on, waiting for internet', denied: 'on, but the password was not accepted', error: 'on, but the cloud could not be reached' }[s.mode];
+      $('sync-line').hidden = !words;
+      $('sync-line').textContent = 'Family sync is ' + words + '. It is set up on the Who\'s playing screen.';
+    };
+    window.DCSync.onStatus(syncLine);
+    syncLine(window.DCSync.status());
+    window.DCSync.start();
+  }
 
   /* ---- start ------------------------------------------------------- */
 

@@ -84,7 +84,17 @@
     return false;
   }
 
+  /** Tell family sync (../sync/sync.js) that something changed, so other devices get it. */
+  function shared(kind, key, gone) {
+    if (typeof window !== 'undefined' && window.DCSync && DA.kid) {
+      window.DCSync.touch(kind + ':' + DA.kid.id + ':' + key, gone);
+    }
+  }
+
   DA.store = {
+    /** Family sync wrote fresh data from another device: read it again next time. */
+    reload: function () { memory = null; },
+
     /** Highest level (0 to 3) finished for a lesson. */
     level: function (lessonId) { return load().progress[lessonId] || 0; },
 
@@ -92,6 +102,7 @@
       var d = load();
       if ((d.progress[lessonId] || 0) < level) d.progress[lessonId] = level;
       persist();
+      shared('star', lessonId);
     },
 
     isUnlocked: function (lessonId, level) {
@@ -124,6 +135,7 @@
       d.gallery.push(item);
       while (d.gallery.length > MAX_DRAWINGS) d.gallery.shift();
       persist();
+      shared('drawing', item.id);
       return item;
     },
 
@@ -131,9 +143,13 @@
       var d = load();
       d.gallery = d.gallery.filter(function (g) { return g.id !== id; });
       persist();
+      shared('drawing', id, true);
     },
 
     eraseEverything: function () {
+      var d = load();
+      Object.keys(d.progress).forEach(function (lessonId) { shared('star', lessonId, true); });
+      d.gallery.forEach(function (g) { shared('drawing', g.id, true); });
       memory = blank();
       try { localStorage.removeItem(KEY); } catch (e) { /* nothing to remove */ }
     },

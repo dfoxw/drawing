@@ -33,6 +33,7 @@
       <span style="font-size:13px; font-weight:800; color:#64748b;">Grown-ups:</span>
       <button id="btnExport" type="button" class="btn hdr-btn" title="Save every kid's pictures into one backup file">⬇️ Export Backup</button>
       <button id="btnImport" type="button" class="btn hdr-btn" title="Load pictures from a backup file made on another device">⬆️ Import Backup</button>
+      <button id="btnSync" type="button" class="btn hdr-btn" title="Share everything between your family's devices">☁️ Family Sync</button>
       <input id="importInput" type="file" accept=".json,application/json" style="display:none;" />
     </div>
   </section>
@@ -201,6 +202,27 @@
   </div>
 
   <!-- =========================================================
+       MODAL 2: FAMILY SYNC (GROWN-UPS)
+       ========================================================= -->
+  <div id="syncModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Family Sync">
+    <div class="modal-card" style="max-width:480px;">
+      <div class="report-kicker">Grown-ups</div>
+      <h2 style="margin:0 0 10px; font-size:24px;">☁️ Family Sync</h2>
+      <p id="syncStatus" style="margin:0 0 12px; font-size:15px; font-weight:700; color:#334155; line-height:1.4; user-select:text; -webkit-user-select:text;"></p>
+      <div id="syncSetup">
+        <input id="syncPassword" type="text" class="form-input" maxlength="60" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Family password" />
+        <p style="margin:-4px 0 12px; font-size:12px; font-weight:700; color:#64748b;">Type the same family password on every device. Nothing on this device is deleted by turning sync on or off.</p>
+      </div>
+      <div class="modal-actions">
+        <button id="btnSyncClose" type="button" class="btn" style="background:#f1f5f9; color:#334155; border-color:#cbd5e1;">Close</button>
+        <button id="btnSyncOff" type="button" class="btn" style="background:#fee2e2; color:#b91c1c; border-color:#fecaca;">Turn Off Here</button>
+        <button id="btnSyncNow" type="button" class="btn" style="background:#e0f2fe; color:#075985; border-color:#7dd3fc;">🔄 Sync Now</button>
+        <button id="btnSyncOn" type="button" class="btn" style="background:linear-gradient(135deg,#22c55e,#16a34a); color:#ffffff;">Turn On</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
        MODAL 3: REPORT CARD ("I'M DONE!") — ONLY PLACE WITH SAVE
        ========================================================= -->
   <div id="doneModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="doneModalTitle">
@@ -244,6 +266,8 @@
   <!-- =========================================================
        APPLICATION SCRIPT (INDEXEDDB + SPEECH + 400 VECTOR PAGES)
        ========================================================= -->
+  <script src="sync/config.js"></script>
+  <script src="sync/sync.js"></script>
   <script src="color/color.js"></script>
 </body>
 </html>
