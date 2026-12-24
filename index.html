@@ -41,8 +41,9 @@
   <!-- =========================================================
        VIEW 1B: HOME ("DRAW OR COLOR?")
        Color opens the coloring book below. Draw opens draw/index.html.
+       Fly opens helicopter-hills.html, a flying game in one file.
        ========================================================= -->
-  <section id="hubScreen" class="view-screen profile-screen hub-screen" aria-label="Draw or Color">
+  <section id="hubScreen" class="view-screen profile-screen hub-screen" aria-label="Draw, Color or Fly">
     <div class="profile-hero">
       <h1 id="hubTitle" class="hero-title">Hi!</h1>
       <p class="hero-sub">What do you want to do?</p>
@@ -57,6 +58,11 @@
         <div class="profile-avatar">🖍️</div>
         <h2 class="profile-name">Color</h2>
         <div id="hubColorMeta" class="profile-meta">Pick a page</div>
+      </div>
+      <div id="btnHubFly" class="profile-card hub-card hub-fly" role="button" tabindex="0">
+        <div class="profile-avatar">🚁</div>
+        <h2 class="profile-name">Fly</h2>
+        <div id="hubFlyMeta" class="profile-meta">Helicopter Hills</div>
       </div>
     </div>
     <button id="btnHubSwitch" type="button" class="btn hdr-btn" style="background:#fef3c7; color:#92400e; border-color:#fcd34d;">👥 Switch Kid</button>

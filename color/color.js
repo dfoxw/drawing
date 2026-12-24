@@ -1940,10 +1940,20 @@
     });
   }
 
+  // Helicopter Hills keeps each kid's stickers under its own key; only the count is read here.
+  var FLY_KEY = 'helihills-v1:';
+  function flyStickers(profileId) {
+    try {
+      return Object.keys((JSON.parse(localStorage.getItem(FLY_KEY + profileId)) || {}).stickers || {}).length;
+    } catch (e) { return 0; }
+  }
+
   function showHub() {
     var p = S.profile, colored = coloredCount(p.id), stars = drawStars(p.id);
     $('hubTitle').textContent = p.icon + ' Hi ' + p.name + '!';
     $('hubDrawMeta').textContent = stars === 0 ? 'Learn step by step' : '⭐ ' + stars + (stars === 1 ? ' star' : ' stars');
+    var stickers = flyStickers(p.id);
+    $('hubFlyMeta').textContent = stickers === 0 ? 'Helicopter Hills' : '🏅 ' + stickers + (stickers === 1 ? ' sticker' : ' stickers');
     $('hubColorMeta').textContent = colored === 0 ? PAGES.length + ' pages' : colored + (colored === 1 ? ' picture colored' : ' pictures colored');
     showView('hubScreen');
     window.scrollTo(0, 0);
@@ -1976,6 +1986,11 @@
     AudioFX.playPop(620);
     window.location.href = 'draw/index.html?kid=' + encodeURIComponent(S.profile.id);
   });
+  // Helicopter Hills is a game in one file of its own. Its house button comes back here.
+  tappable($('btnHubFly'), function () {
+    AudioFX.playPop(620);
+    window.location.href = 'helicopter-hills.html?home=' + encodeURIComponent('index.html#hub') + '&kid=' + encodeURIComponent(S.profile.id);
+  });
   $('btnGalleryHome').addEventListener('click', function () { AudioFX.playPop(440); showHub(); });
 
   function removeProfile(p) {
@@ -1984,6 +1999,7 @@
     if (Sync) Sync.forgetDraw(p.id);
     try {
       localStorage.removeItem(DRAW_KEY + p.id);
+      localStorage.removeItem(FLY_KEY + p.id);
       if ((JSON.parse(localStorage.getItem(KID_KEY)) || {}).id === p.id) localStorage.removeItem(KID_KEY);
     } catch (e) {}
     Object.keys(ART).forEach(function (k) {
@@ -2953,6 +2969,7 @@
         files.push(window.location.href.split('#')[0]);
         return fetch('draw/index.html').then(function (res) { return res.text(); }).then(function (html) {
           files.push('draw/index.html');
+          files.push('helicopter-hills.html');
           html.replace(/(?:src|href)="([^"#:]+\.(?:js|css))"/g, function (all, path) { files.push('draw/' + path); });
           if (reg.active) reg.active.postMessage({ keep: files });
         });

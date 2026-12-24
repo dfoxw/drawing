@@ -1,11 +1,11 @@
 # Draw & Color
 
-One app for small children with two things to do: learn to draw a picture step by step, and color pictures in. It runs in any browser on a touchscreen laptop, an Amazon Fire tablet or an iPad. There is nothing to install and no account.
+One app for small children with three things to do: learn to draw a picture step by step, color pictures in, and fly a toy helicopter. It runs in any browser on a touchscreen laptop, an Amazon Fire tablet or an iPad. There is nothing to install and no account.
 
 ## How it fits together
 
 1. **Who's playing?** Each kid taps their name. Every kid has their own stars, drawings and colored pages.
-2. **Draw or Color?** Two big doors.
+2. **Draw, Color or Fly?** Three big doors. Fly is a flying game, described further down.
 3. **Draw** teaches a picture one small step at a time. A voice says what to draw, a moving dot shows how, and the child draws it with a finger.
 4. **Color** is the coloring book: 400 pages, 24 crayons, four brush sizes, zoom, and a report card.
 5. **The crayon button joins the two.** It sends a finished drawing to the coloring book, where it becomes a page in My Pictures that any kid can color.
@@ -223,6 +223,24 @@ A third test checks family sync with three browsers acting as three devices: upl
 
 ```bash
 node tests/sync-e2e.js
+```
+
+## Fly: Helicopter Hills
+
+The third door on the home screen opens `helicopter-hills.html`, a 3D flying game in one file. A toy helicopter flies over a candy-coloured island. There is no reading and no losing.
+
+- **Steering:** drag anywhere on the left side of the screen. The helicopter flies forward by itself.
+- **Three round buttons:** the rocket goes fast, the drop lets go of paint, rubber ducks and water balloons, and the horn honks at the animals.
+- **Things to find:** hoops, stars and balloons, sheep, cows, pigs, chickens and penguins, a sleepy dragon, a piñata, a rain cloud, jelly domes, a bell, whales and dolphins, and toys to pick up on a rope.
+- **Full screen:** the four-corners button at the top fills the screen and gives it back. On a touch screen the play button fills the screen too.
+- **The house button** goes back to the home screen for the same kid. It only shows when the game was opened from the Fly door.
+- **Works offline** after the first visit, like the rest of the app. The file also plays by itself when saved to a tablet and opened there.
+- **It keeps nothing:** no stars or scores are saved, and it shares nothing with Draw or Color.
+
+The game is built in a separate private project and copied here as one finished file, so it is not edited in this repository. Its test opens it from the home screen at three screen sizes, flies, tries full screen and comes home:
+
+```bash
+node tests/fly-e2e.js
 ```
 
 ## Brain Break
